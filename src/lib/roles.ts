@@ -20,3 +20,8 @@ export function roleLabel(role: Role): string {
   if (role === "ADMIN") return "Administrador";
   return "Vendedor";
 }
+
+/** Quién registra cheques de garantía y ve la proyección de cobros. */
+export function canManageChecks(role: Role | string | undefined | null): boolean {
+  return isOpsManager(role);
+}

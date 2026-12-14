@@ -16,6 +16,9 @@ import { EditQuoteLines } from "@/components/edit-quote-lines";
 import { ShareQuotePdfButton } from "@/components/share-quote-pdf-button";
 import { ProductThumb } from "@/components/product-thumb";
 import { fmtDate } from "@/lib/dates";
+import { canManageChecks } from "@/lib/roles";
+import { listChecksForQuote } from "@/lib/checks";
+import { QuoteChecks } from "@/components/quote-checks";
 
 export default async function QuoteDetailPage({
   params,
@@ -35,6 +38,9 @@ export default async function QuoteDetailPage({
 
   const canEdit =
     quote.status === "RESERVED" || quote.status === "CONFIRMED";
+  const showChecks = canManageChecks(session!.user.role);
+  const checks = showChecks ? await listChecksForQuote(quote.id) : [];
+  for (const c of checks) c.quoteStatus = quote.status;
   const catalog = canEdit ? await getProductsWithAvailability() : [];
   const productOptions = catalog.map((p) => ({
     id: p.id,
@@ -192,6 +198,15 @@ export default async function QuoteDetailPage({
           customerName={quote.customer?.name || ""}
           customerPhone={quote.customer?.phone}
         />
+
+        {showChecks && (canEdit || checks.length > 0) ? (
+          <QuoteChecks
+            quoteId={quote.id}
+            quoteTotal={quote.total}
+            checks={checks}
+            canAdd={canEdit}
+          />
+        ) : null}
 
         <Link href="/quotes" className="block text-center text-sm font-semibold text-muted">
           Volver a pedidos

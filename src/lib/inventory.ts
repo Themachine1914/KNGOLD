@@ -1,5 +1,6 @@
 import { getDb, getDocsByIds, newId } from "./firebase";
 import { calcQuoteTotals, formatRD, round2 } from "./pricing";
+import { isPaymentTerms } from "./labels";
 import type {
   Customer,
   DailyInventorySummary,
@@ -560,8 +561,8 @@ export async function createReservedQuote(input: {
   lines: { productId: string; qty: number; unitPrice?: number }[];
 }): Promise<Quote> {
   if (!input.lines.length) throw new Error("El pedido debe tener al menos un producto.");
-  if (input.paymentTerms !== "CONTADO" && input.paymentTerms !== "CREDITO_30") {
-    throw new Error("Elige la condición de venta: al contado o crédito a 30 días.");
+  if (!isPaymentTerms(input.paymentTerms)) {
+    throw new Error("Elige la condición de venta: al contado o crédito a 30, 60 o 90 días.");
   }
 
   type Planned = {

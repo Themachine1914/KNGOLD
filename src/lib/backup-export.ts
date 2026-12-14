@@ -1,13 +1,16 @@
 import { getDb } from "./firebase";
 import { buildCsv } from "./csv";
 import {
+  checkStatusLabel,
   importStatusLabel,
   movementLabel,
+  paymentTermsLabel,
   quoteStatusLabel,
 } from "./labels";
 import { roleLabel } from "./roles";
 import type {
   Customer,
+  GuaranteeCheck,
   ImportOrder,
   ImportOrderLine,
   InventoryMovement,
@@ -42,7 +45,7 @@ export async function buildFullBackupZip(): Promise<{
   bytes: Uint8Array;
   counts: Record<string, number>;
 }> {
-  const [products, customers, quotes, movements, imports, users] =
+  const [products, customers, quotes, movements, imports, users, checks] =
     await Promise.all([
       loadCollection<Product>("products"),
       loadCollection<Customer>("customers"),
@@ -50,6 +53,7 @@ export async function buildFullBackupZip(): Promise<{
       loadCollection<InventoryMovement>("movements"),
       loadCollection<ImportOrder>("imports"),
       loadCollection<User>("users"),
+      loadCollection<GuaranteeCheck>("checks"),
     ]);
 
   const userName = new Map(users.map((u) => [u.id, u.name]));
@@ -64,6 +68,7 @@ export async function buildFullBackupZip(): Promise<{
   movements.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   imports.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   users.sort((a, b) => a.name.localeCompare(b.name, "es"));
+  checks.sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
 
   const quoteLines: Array<QuoteLine & { quoteId: string; quoteNumber: number }> =
     [];
@@ -170,11 +175,7 @@ export async function buildFullBackupZip(): Promise<{
           customerName.get(q.customerId) || "",
           q.includeItbis,
           q.includeItbis ? "C/C" : "S/C",
-          q.paymentTerms === "CREDITO_30"
-            ? "Crédito a 30 días"
-            : q.paymentTerms === "CONTADO"
-              ? "Al contado"
-              : "",
+          q.paymentTerms ? paymentTermsLabel(q.paymentTerms) : "",
           q.subtotal,
           q.itbisAmount,
           q.total,
@@ -335,6 +336,49 @@ export async function buildFullBackupZip(): Promise<{
       ),
     },
     {
+      name: "cheques.csv",
+      content: buildCsv(
+        [
+          "id",
+          "pedido_id",
+          "pedido_numero",
+          "cliente",
+          "monto",
+          "fecha_cobro",
+          "banco",
+          "numero_cheque",
+          "girador",
+          "cuenta_ultimos4",
+          "estado",
+          "estado_fecha",
+          "nota",
+          "leido_con_ia",
+          "registrado_por",
+          "creado",
+          "actualizado",
+        ],
+        checks.map((c) => [
+          c.id,
+          c.quoteId,
+          c.quoteNumber,
+          c.customerName,
+          c.amount,
+          c.dueDate,
+          c.bank,
+          c.checkNumber,
+          c.drawer,
+          c.accountLast4,
+          checkStatusLabel(c.status),
+          c.statusAt,
+          c.notes,
+          !!c.readByAi,
+          c.createdByName,
+          c.createdAt,
+          c.updatedAt,
+        ])
+      ),
+    },
+    {
       name: "indice.txt",
       content: [
         "Respaldo KN GOLD",
@@ -349,6 +393,7 @@ export async function buildFullBackupZip(): Promise<{
         `- importaciones.csv (${imports.length})`,
         `- importacion_lineas.csv (${importLines.length})`,
         `- usuarios.csv (${users.length})`,
+        `- cheques.csv (${checks.length})`,
         "",
         "Nota: no se exportan contraseñas ni claves del sistema.",
       ].join("\n"),
@@ -367,6 +412,7 @@ export async function buildFullBackupZip(): Promise<{
       importaciones: imports.length,
       importacion_lineas: importLines.length,
       usuarios: users.length,
+      cheques: checks.length,
     },
   };
 }

@@ -72,6 +72,42 @@ export const adjustInputSchema = z.object({
   note: optionalText(500),
 });
 
+const dayKey = z
+  .string({ error: "Falta la fecha de cobro." })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha de cobro inválida.")
+  .refine(
+    (v) => new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v,
+    "Esa fecha no existe."
+  );
+
+/** Datos de un cheque de garantía, ya revisados por la persona. */
+export const checkFieldsSchema = z.object({
+  amount: z
+    .number({ error: "Falta el monto, o no es un número." })
+    .positive("El monto debe ser mayor que cero.")
+    .max(1_000_000_000, "Monto demasiado grande."),
+  dueDate: dayKey,
+  bank: optionalText(100),
+  checkNumber: optionalText(40),
+  drawer: optionalText(200),
+  accountLast4: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? v.replace(/\D/g, "") : undefined))
+    .refine((v) => !v || v.length === 4, "De la cuenta van solo los últimos 4 dígitos."),
+  notes: optionalText(300),
+});
+
+export const checkCreateSchema = checkFieldsSchema.extend({
+  quoteId: z.string({ error: "Elige la factura." }).trim().min(1, "Elige la factura."),
+  readByAi: z.boolean().default(false),
+});
+
+export const checkStatusSchema = z.object({
+  status: z.enum(["PENDIENTE", "COBRADO", "DEVUELTO"], { error: "Estado inválido." }),
+});
+
 /** Primer mensaje de error legible, para devolverlo al cliente. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Datos inválidos.";

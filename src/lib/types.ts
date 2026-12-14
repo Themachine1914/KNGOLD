@@ -20,7 +20,7 @@ export type MovementType =
 export type ImportStatus = "ORDERED" | "IN_TRANSIT" | "ARRIVED" | "CANCELLED";
 
 /** Condición de venta del pedido. */
-export type PaymentTerms = "CONTADO" | "CREDITO_30";
+export type PaymentTerms = "CONTADO" | "CREDITO_30" | "CREDITO_60" | "CREDITO_90";
 
 export type NotificationType = "QUOTE_CREATED" | "QUOTE_CONFIRMED";
 
@@ -251,4 +251,40 @@ export type ImportOrder = {
   updatedAt: string;
   lines?: ImportOrderLine[];
   createdBy?: User;
+};
+
+/** Estado de un cheque de garantía. */
+export type CheckStatus = "PENDIENTE" | "COBRADO" | "DEVUELTO";
+
+/**
+ * Cheque que el cliente entrega como garantía de una factura.
+ * De la cuenta bancaria solo se guardan los últimos 4 dígitos, y la foto
+ * solo se usa para leer los datos: no se guarda.
+ */
+export type GuaranteeCheck = {
+  id: string;
+  quoteId: string;
+  quoteNumber: number;
+  customerId: string;
+  /** Copia del nombre del cliente al registrar, para listar sin otra lectura. */
+  customerName: string;
+  amount: number;
+  /** Fecha de cobro escrita en el cheque, `YYYY-MM-DD`. */
+  dueDate: string;
+  bank: string | null;
+  checkNumber: string | null;
+  /** Quien gira el cheque (titular de la cuenta). */
+  drawer: string | null;
+  accountLast4: string | null;
+  status: CheckStatus;
+  statusAt: string | null;
+  notes: string | null;
+  /** Si los datos salieron de leer la foto con IA (y luego se revisaron). */
+  readByAi: boolean;
+  createdById: string;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Estado de la factura al momento de listar (no se guarda). */
+  quoteStatus?: QuoteStatus;
 };

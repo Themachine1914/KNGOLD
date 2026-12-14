@@ -6,7 +6,7 @@ import { Badge, Button, Card, Input, Label, Money, StickyBar } from "./ui";
 import { QtyStepper } from "./qty-stepper";
 import { ProductThumb } from "./product-thumb";
 import { calcQuoteTotals, formatRD } from "@/lib/pricing";
-import { paymentTermsLabel } from "@/lib/labels";
+import { PAYMENT_TERMS, paymentTermsLabel } from "@/lib/labels";
 import { productDisplayName } from "@/lib/product-label";
 import { shareQuotePdf } from "@/lib/share-quote-pdf";
 import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
@@ -398,30 +398,21 @@ export function NewQuoteForm({
           <Card>
             <p className="mb-3 font-semibold">Condiciones de venta</p>
             <div className="grid grid-cols-2 gap-2" role="group">
-              <button
-                type="button"
-                aria-pressed={paymentTerms === "CONTADO"}
-                onClick={() => setPaymentTerms("CONTADO")}
-                className={`min-h-11 rounded-xl border px-3 py-3 text-sm font-semibold ${
-                  paymentTerms === "CONTADO"
-                    ? "border-ink bg-ink text-white"
-                    : "border-border bg-white text-ink"
-                }`}
-              >
-                Al contado
-              </button>
-              <button
-                type="button"
-                aria-pressed={paymentTerms === "CREDITO_30"}
-                onClick={() => setPaymentTerms("CREDITO_30")}
-                className={`min-h-11 rounded-xl border px-3 py-3 text-sm font-semibold ${
-                  paymentTerms === "CREDITO_30"
-                    ? "border-ink bg-ink text-white"
-                    : "border-border bg-white text-ink"
-                }`}
-              >
-                Crédito a 30 días
-              </button>
+              {PAYMENT_TERMS.map((terms) => (
+                <button
+                  key={terms}
+                  type="button"
+                  aria-pressed={paymentTerms === terms}
+                  onClick={() => setPaymentTerms(terms)}
+                  className={`min-h-11 rounded-xl border px-3 py-3 text-sm font-semibold ${
+                    paymentTerms === terms
+                      ? "border-ink bg-ink text-white"
+                      : "border-border bg-white text-ink"
+                  }`}
+                >
+                  {paymentTermsLabel(terms)}
+                </button>
+              ))}
             </div>
 
             <p className="mb-2 mt-4 font-semibold">Conduce</p>

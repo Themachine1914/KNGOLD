@@ -11,6 +11,8 @@ import {
   movementDelta,
 } from "@/lib/inventory";
 import { listUpcomingImports } from "@/lib/imports";
+import { getCollectionsSnapshot } from "@/lib/checks";
+import { canManageChecks } from "@/lib/roles";
 import { LOW_STOCK_THRESHOLD } from "@/lib/constants";
 import { productDisplayName } from "@/lib/product-label";
 import { formatRD } from "@/lib/pricing";
@@ -52,6 +54,7 @@ export default async function DashboardPage() {
     recentMovements,
     recentQuotes,
     dailyInventory,
+    collections,
   ] = await Promise.all([
     safe(() => getProductsWithAvailability(), []),
     safe(() => countReservedQuotes(isManager ? undefined : sellerId), 0),
@@ -59,6 +62,12 @@ export default async function DashboardPage() {
     isManager ? safe(() => listMovements(8), []) : [],
     safe(() => listQuotes(isManager ? undefined : sellerId, isManager ? 5 : 8), []),
     isManager ? safe(() => getDailyInventorySummaries(7), []) : [],
+    canManageChecks(session!.user.role)
+      ? safe<Awaited<ReturnType<typeof getCollectionsSnapshot>> | null>(
+          () => getCollectionsSnapshot(),
+          null
+        )
+      : null,
   ]);
   const lowStock = products.filter((p) => (p.available ?? 0) <= LOW_STOCK_THRESHOLD);
   const partial =
@@ -106,6 +115,30 @@ export default async function DashboardPage() {
           </p>
         </Card>
       </div>
+
+      {collections ? (
+        <Link
+          href="/cobros"
+          prefetch={false}
+          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Cobros por cheque</p>
+            <p className="text-sm text-muted">
+              {collections.next7Count > 0
+                ? `Próximos 7 días: ${formatRD(collections.next7Total)} en ${collections.next7Count} cheque${collections.next7Count === 1 ? "" : "s"}`
+                : "Sin cheques por cobrar en los próximos 7 días"}
+            </p>
+            {collections.overdueCount > 0 ? (
+              <p className="text-sm font-medium text-warn">
+                {collections.overdueCount} vencido{collections.overdueCount === 1 ? "" : "s"} sin marcar ·{" "}
+                {formatRD(collections.overdueTotal)}
+              </p>
+            ) : null}
+          </div>
+          <span aria-hidden className="shrink-0 text-xl text-muted">›</span>
+        </Link>
+      ) : null}
 
       {isManager ? (
         <DailyInventoryBoard days={dailyInventory} showDetailLink />

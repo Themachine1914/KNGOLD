@@ -1,0 +1,304 @@
+import { getDb, getDocsByIds, newId } from "./firebase";
+import { round2 } from "./pricing";
+import { addDaysKey, todayKeyDO } from "./dates";
+import type {
+  CheckStatus,
+  Customer,
+  GuaranteeCheck,
+  Quote,
+  QuoteStatus,
+} from "./types";
+
+/**
+ * Cheques de garantía de las facturas a crédito.
+ *
+ * Cada cheque guarda una copia del número de factura y del cliente para que
+ * la proyección se pueda listar con una sola consulta por fecha de cobro.
+ * `dueDate` es `YYYY-MM-DD`, así los rangos se comparan como texto.
+ */
+
+const COLLECTION = "checks";
+
+/** Estados de factura en los que se pueden registrar cheques. */
+const OPEN_QUOTE: QuoteStatus[] = ["RESERVED", "CONFIRMED"];
+
+export type CheckInput = {
+  quoteId: string;
+  amount: number;
+  dueDate: string;
+  bank?: string;
+  checkNumber?: string;
+  drawer?: string;
+  accountLast4?: string;
+  notes?: string;
+  readByAi?: boolean;
+};
+
+function clean(value: string | undefined): string | null {
+  const v = (value || "").trim();
+  return v ? v : null;
+}
+
+/** Deja solo los últimos 4 dígitos, nunca más. */
+export function onlyLast4(value: string | null | undefined): string | null {
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length >= 4 ? digits.slice(-4) : null;
+}
+
+function normalizeNumber(value: string | null): string | null {
+  return value ? value.replace(/\s+/g, "").replace(/^0+(?=\d)/, "") : null;
+}
+
+function normalizeBank(value: string | null): string {
+  return (value || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/banco|bank|\s+|\./g, "");
+}
+
+async function loadQuoteForCheck(quoteId: string): Promise<{ quote: Quote; customer?: Customer }> {
+  const doc = await getDb().collection("quotes").doc(quoteId).get();
+  if (!doc.exists) throw new Error("Factura no encontrada");
+  const quote = { id: doc.id, ...doc.data() } as Quote;
+  const customers = await getDocsByIds<Customer>("customers", [quote.customerId]);
+  return { quote, customer: customers.get(quote.customerId) };
+}
+
+/** Avisa si ese número de cheque del mismo banco ya está registrado. */
+async function assertNotDuplicate(
+  checkNumber: string | null,
+  bank: string | null,
+  exceptId?: string
+) {
+  const wanted = normalizeNumber(checkNumber);
+  if (!wanted) return;
+  const snap = await getDb()
+    .collection(COLLECTION)
+    .where("checkNumber", "==", checkNumber)
+    .get();
+  for (const doc of snap.docs) {
+    if (doc.id === exceptId) continue;
+    const other = doc.data() as GuaranteeCheck;
+    if (normalizeNumber(other.checkNumber) !== wanted) continue;
+    if (bank && other.bank && normalizeBank(bank) !== normalizeBank(other.bank)) continue;
+    throw new Error(
+      `Ese cheque ya está registrado en la factura #${other.quoteNumber} (${other.customerName}).`
+    );
+  }
+}
+
+export async function createCheck(
+  input: CheckInput,
+  user: { id: string; name?: string | null }
+): Promise<GuaranteeCheck> {
+  const { quote, customer } = await loadQuoteForCheck(input.quoteId);
+  if (!OPEN_QUOTE.includes(quote.status)) {
+    throw new Error("Solo se registran cheques de pedidos reservados o facturados.");
+  }
+
+  const bank = clean(input.bank);
+  const checkNumber = clean(input.checkNumber);
+  await assertNotDuplicate(checkNumber, bank);
+
+  const now = new Date().toISOString();
+  const check: GuaranteeCheck = {
+    id: newId(),
+    quoteId: quote.id,
+    quoteNumber: Number(quote.number || 0),
+    customerId: quote.customerId,
+    customerName: customer?.name || "Cliente",
+    amount: round2(input.amount),
+    dueDate: input.dueDate,
+    bank,
+    checkNumber,
+    drawer: clean(input.drawer),
+    accountLast4: onlyLast4(input.accountLast4),
+    status: "PENDIENTE",
+    statusAt: null,
+    notes: clean(input.notes),
+    readByAi: Boolean(input.readByAi),
+    createdById: user.id,
+    createdByName: user.name || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await getDb().collection(COLLECTION).doc(check.id).set(check);
+  return check;
+}
+
+export async function getCheck(id: string): Promise<GuaranteeCheck | null> {
+  const doc = await getDb().collection(COLLECTION).doc(id).get();
+  return doc.exists ? ({ id: doc.id, ...doc.data() } as GuaranteeCheck) : null;
+}
+
+/** Corrige los datos del cheque. La factura no cambia. */
+export async function updateCheck(
+  id: string,
+  input: Omit<CheckInput, "quoteId" | "readByAi">
+): Promise<void> {
+  const existing = await getCheck(id);
+  if (!existing) throw new Error("Cheque no encontrado");
+  const bank = clean(input.bank);
+  const checkNumber = clean(input.checkNumber);
+  await assertNotDuplicate(checkNumber, bank, id);
+  await getDb()
+    .collection(COLLECTION)
+    .doc(id)
+    .update({
+      amount: round2(input.amount),
+      dueDate: input.dueDate,
+      bank,
+      checkNumber,
+      drawer: clean(input.drawer),
+      accountLast4: onlyLast4(input.accountLast4),
+      notes: clean(input.notes),
+      updatedAt: new Date().toISOString(),
+    });
+}
+
+export async function setCheckStatus(id: string, status: CheckStatus): Promise<void> {
+  const existing = await getCheck(id);
+  if (!existing) throw new Error("Cheque no encontrado");
+  const now = new Date().toISOString();
+  await getDb()
+    .collection(COLLECTION)
+    .doc(id)
+    .update({
+      status,
+      statusAt: status === "PENDIENTE" ? null : now,
+      updatedAt: now,
+    });
+}
+
+export async function deleteCheck(id: string): Promise<void> {
+  const existing = await getCheck(id);
+  if (!existing) throw new Error("Cheque no encontrado");
+  await getDb().collection(COLLECTION).doc(id).delete();
+}
+
+async function withQuoteStatus(checks: GuaranteeCheck[]): Promise<GuaranteeCheck[]> {
+  const quotes = await getDocsByIds<Quote>(
+    "quotes",
+    checks.map((c) => c.quoteId)
+  );
+  for (const c of checks) c.quoteStatus = quotes.get(c.quoteId)?.status;
+  return checks;
+}
+
+/** ¿Cuenta este cheque en los totales? No si su factura se anuló. */
+export function countsInProjection(check: GuaranteeCheck): boolean {
+  return check.quoteStatus !== "CANCELLED" && check.quoteStatus !== "EXPIRED";
+}
+
+function byDueDate(a: GuaranteeCheck, b: GuaranteeCheck) {
+  return a.dueDate.localeCompare(b.dueDate) || a.customerName.localeCompare(b.customerName, "es");
+}
+
+export async function listChecksForQuote(quoteId: string): Promise<GuaranteeCheck[]> {
+  const snap = await getDb()
+    .collection(COLLECTION)
+    .where("quoteId", "==", quoteId)
+    .get();
+  const checks = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as GuaranteeCheck);
+  return checks.sort(byDueDate);
+}
+
+/** Cheques con fecha de cobro en `[startKey, endKey)` (fechas `YYYY-MM-DD`). */
+export async function listChecksInRange(
+  startKey: string,
+  endKeyExclusive: string
+): Promise<GuaranteeCheck[]> {
+  const snap = await getDb()
+    .collection(COLLECTION)
+    .where("dueDate", ">=", startKey)
+    .where("dueDate", "<", endKeyExclusive)
+    .orderBy("dueDate", "asc")
+    .get();
+  const checks = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as GuaranteeCheck);
+  await withQuoteStatus(checks);
+  return checks.sort(byDueDate);
+}
+
+/** Cheques por cobrar cuya fecha ya pasó. */
+export async function listOverdueChecks(today = todayKeyDO()): Promise<GuaranteeCheck[]> {
+  const snap = await getDb()
+    .collection(COLLECTION)
+    .where("status", "==", "PENDIENTE")
+    .get();
+  const checks = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as GuaranteeCheck)
+    .filter((c) => c.dueDate < today);
+  await withQuoteStatus(checks);
+  return checks.filter(countsInProjection).sort(byDueDate);
+}
+
+export type CheckTotals = {
+  count: number;
+  total: number;
+  pending: number;
+  collected: number;
+  bounced: number;
+};
+
+export function sumChecks(checks: GuaranteeCheck[]): CheckTotals {
+  const totals: CheckTotals = { count: 0, total: 0, pending: 0, collected: 0, bounced: 0 };
+  for (const c of checks) {
+    if (!countsInProjection(c)) continue;
+    totals.count += 1;
+    totals.total = round2(totals.total + c.amount);
+    if (c.status === "COBRADO") totals.collected = round2(totals.collected + c.amount);
+    else if (c.status === "DEVUELTO") totals.bounced = round2(totals.bounced + c.amount);
+    else totals.pending = round2(totals.pending + c.amount);
+  }
+  return totals;
+}
+
+/** Lo que entra al panel: por cobrar esta semana y lo vencido. */
+export async function getCollectionsSnapshot(today = todayKeyDO()) {
+  const weekEnd = addDaysKey(today, 7);
+  const [next7, overdue] = await Promise.all([
+    listChecksInRange(today, weekEnd),
+    listOverdueChecks(today),
+  ]);
+  const pendingNext7 = next7.filter((c) => c.status === "PENDIENTE" && countsInProjection(c));
+  return {
+    next7Total: round2(pendingNext7.reduce((s, c) => s + c.amount, 0)),
+    next7Count: pendingNext7.length,
+    overdueTotal: round2(overdue.reduce((s, c) => s + c.amount, 0)),
+    overdueCount: overdue.length,
+  };
+}
+
+/** Facturas abiertas para escoger a cuál pertenece un cheque. */
+export async function listQuotesForChecks(limit = 300): Promise<
+  {
+    id: string;
+    number: number;
+    customerName: string;
+    total: number;
+    status: QuoteStatus;
+    createdAt: string;
+  }[]
+> {
+  const snap = await getDb()
+    .collection("quotes")
+    .orderBy("createdAt", "desc")
+    .limit(limit)
+    .get();
+  const quotes = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }) as Quote)
+    .filter((q) => OPEN_QUOTE.includes(q.status));
+  const customers = await getDocsByIds<Customer>(
+    "customers",
+    quotes.map((q) => q.customerId)
+  );
+  return quotes.map((q) => ({
+    id: q.id,
+    number: Number(q.number || 0),
+    customerName: customers.get(q.customerId)?.name || "Cliente",
+    total: Number(q.total || 0),
+    status: q.status,
+    createdAt: q.createdAt,
+  }));
+}

@@ -1,4 +1,10 @@
-import type { ImportStatus, MovementType, PaymentTerms, QuoteStatus } from "./types";
+import type {
+  CheckStatus,
+  ImportStatus,
+  MovementType,
+  PaymentTerms,
+  QuoteStatus,
+} from "./types";
 
 /** C/C = con conduce · S/C = sin conduce (campo includeItbis). */
 export function conduceLabel(includeItbis: boolean): string {
@@ -14,8 +20,37 @@ export function paymentTermsLabel(
   terms: PaymentTerms | string | null | undefined
 ): string {
   if (terms === "CREDITO_30") return "Crédito a 30 días";
+  if (terms === "CREDITO_60") return "Crédito a 60 días";
+  if (terms === "CREDITO_90") return "Crédito a 90 días";
   if (terms === "CONTADO") return "Al contado";
   return "—";
+}
+
+/** Condiciones de venta en el orden en que se ofrecen. */
+export const PAYMENT_TERMS: PaymentTerms[] = [
+  "CONTADO",
+  "CREDITO_30",
+  "CREDITO_60",
+  "CREDITO_90",
+];
+
+export function isPaymentTerms(value: unknown): value is PaymentTerms {
+  return typeof value === "string" && (PAYMENT_TERMS as string[]).includes(value);
+}
+
+export function checkStatusLabel(status: CheckStatus | string | null | undefined): string {
+  if (status === "COBRADO") return "Cobrado";
+  if (status === "DEVUELTO") return "Devuelto";
+  if (status === "PENDIENTE") return "Por cobrar";
+  return "—";
+}
+
+export function checkStatusTone(
+  status: CheckStatus | string | null | undefined
+): "neutral" | "gold" | "success" | "danger" | "warn" {
+  if (status === "COBRADO") return "success";
+  if (status === "DEVUELTO") return "danger";
+  return "gold";
 }
 
 export function quoteStatusLabel(

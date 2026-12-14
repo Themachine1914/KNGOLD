@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { isOpsManager } from "@/lib/roles";
 import { createReservedQuote } from "@/lib/inventory";
 import { notifyOpsNewQuote } from "@/lib/notifications";
+import { isPaymentTerms } from "@/lib/labels";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -16,10 +17,7 @@ export async function POST(req: Request) {
     const lines = Array.isArray(body.lines) ? body.lines : [];
     const includeItbis = Boolean(body.includeItbis);
     const paymentTermsRaw = String(body.paymentTerms || "");
-    const paymentTerms =
-      paymentTermsRaw === "CREDITO_30" || paymentTermsRaw === "CONTADO"
-        ? paymentTermsRaw
-        : null;
+    const paymentTerms = isPaymentTerms(paymentTermsRaw) ? paymentTermsRaw : null;
     const canOfferPrice = isOpsManager(session.user.role);
 
     if (!customer.name || !String(customer.name).trim()) {
@@ -27,7 +25,7 @@ export async function POST(req: Request) {
     }
     if (!paymentTerms) {
       return NextResponse.json(
-        { error: "Elige la condición de venta: al contado o crédito a 30 días." },
+        { error: "Elige la condición de venta: al contado o crédito a 30, 60 o 90 días." },
         { status: 400 }
       );
     }

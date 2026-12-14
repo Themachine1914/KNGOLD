@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { canManageChecks } from "@/lib/roles";
+import { updateCheck } from "@/lib/checks";
+import { checkFieldsSchema, firstIssue } from "@/lib/validation";
+import { publicErrorMessage } from "@/lib/api-error";
+
+/** Corrige los datos de un cheque. */
+export async function POST(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+  if (!canManageChecks(session.user.role)) {
+    return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  }
+
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  const parsed = checkFieldsSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
+  }
+
+  try {
+    await updateCheck(id, parsed.data);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    const { message, status } = publicErrorMessage(e);
+    return NextResponse.json({ error: message }, { status });
+  }
+}
