@@ -161,6 +161,30 @@ export default async function CobrosGuidePage() {
           </ol>
         </Card>
 
+        <Card>
+          <p className="mb-3 font-semibold text-ink">Imprimir o compartir la relación</p>
+          <ol className="space-y-4">
+            <Paso n={1} titulo="Elige lo que quieres ver">
+              <p>
+                En <b>Cobros</b>, escoge día, semana, mes o rango, y si quieres solo por cobrar,
+                cobrados o devueltos. El PDF sale con ese mismo filtro.
+              </p>
+            </Paso>
+            <Paso n={2} titulo="Imprimir">
+              <p>
+                Toca <b>Imprimir PDF</b>. Se abre la relación con el total, el resumen por estado y
+                cada cheque por fecha. Desde ahí la imprimes o la guardas.
+              </p>
+            </Paso>
+            <Paso n={3} titulo="Compartir">
+              <p>
+                Toca <b>Compartir PDF</b> y elige WhatsApp, correo o donde lo quieras mandar. Si el
+                teléfono dice que está listo, toca <b>Compartir PDF</b> otra vez.
+              </p>
+            </Paso>
+          </ol>
+        </Card>
+
         <Card className="text-sm text-muted">
           <p className="font-semibold text-ink">Datos del cheque</p>
           <p className="mt-1">
