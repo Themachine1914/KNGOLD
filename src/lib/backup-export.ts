@@ -9,6 +9,7 @@ import {
 } from "./labels";
 import { roleLabel } from "./roles";
 import type {
+  CheckAuditEntry,
   Customer,
   GuaranteeCheck,
   ImportOrder,
@@ -45,7 +46,7 @@ export async function buildFullBackupZip(): Promise<{
   bytes: Uint8Array;
   counts: Record<string, number>;
 }> {
-  const [products, customers, quotes, movements, imports, users, checks] =
+  const [products, customers, quotes, movements, imports, users, checks, checkAudit] =
     await Promise.all([
       loadCollection<Product>("products"),
       loadCollection<Customer>("customers"),
@@ -54,6 +55,7 @@ export async function buildFullBackupZip(): Promise<{
       loadCollection<ImportOrder>("imports"),
       loadCollection<User>("users"),
       loadCollection<GuaranteeCheck>("checks"),
+      loadCollection<CheckAuditEntry>("check_audit"),
     ]);
 
   const userName = new Map(users.map((u) => [u.id, u.name]));
@@ -69,6 +71,7 @@ export async function buildFullBackupZip(): Promise<{
   imports.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   users.sort((a, b) => a.name.localeCompare(b.name, "es"));
   checks.sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
+  checkAudit.sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 
   const quoteLines: Array<QuoteLine & { quoteId: string; quoteNumber: number }> =
     [];
@@ -379,6 +382,24 @@ export async function buildFullBackupZip(): Promise<{
       ),
     },
     {
+      name: "cheques_historial.csv",
+      content: buildCsv(
+        ["id", "fecha", "accion", "usuario", "cheque_id", "pedido_numero", "cliente", "cambios", "antes", "despues"],
+        checkAudit.map((a) => [
+          a.id,
+          a.at,
+          a.action,
+          a.userName,
+          a.checkId,
+          a.quoteNumber,
+          a.customerName,
+          (a.changes || []).map((c) => `${c.label}: ${c.from} -> ${c.to}`).join("; "),
+          a.before ? JSON.stringify(a.before) : "",
+          a.after ? JSON.stringify(a.after) : "",
+        ])
+      ),
+    },
+    {
       name: "indice.txt",
       content: [
         "Respaldo KN GOLD",
@@ -394,6 +415,7 @@ export async function buildFullBackupZip(): Promise<{
         `- importacion_lineas.csv (${importLines.length})`,
         `- usuarios.csv (${users.length})`,
         `- cheques.csv (${checks.length})`,
+        `- cheques_historial.csv (${checkAudit.length})`,
         "",
         "Nota: no se exportan contraseñas ni claves del sistema.",
       ].join("\n"),
@@ -413,6 +435,7 @@ export async function buildFullBackupZip(): Promise<{
       importacion_lineas: importLines.length,
       usuarios: users.length,
       cheques: checks.length,
+      cheques_historial: checkAudit.length,
     },
   };
 }

@@ -2,6 +2,10 @@ import { getDb, getDocsByIds, newId } from "./firebase";
 import { round2 } from "./pricing";
 import { addDaysKey, todayKeyDO } from "./dates";
 import type {
+  CheckAuditAction,
+  CheckAuditChange,
+  CheckAuditEntry,
+  CheckAuditSnapshot,
   CheckStatus,
   Customer,
   GuaranteeCheck,
@@ -18,6 +22,90 @@ import type {
  */
 
 const COLLECTION = "checks";
+export const AUDIT_COLLECTION = "check_audit";
+
+export type CheckActor = { id: string; name?: string | null };
+
+const AUDIT_LABELS: Record<keyof CheckAuditSnapshot, string> = {
+  quoteNumber: "Factura",
+  customerName: "Cliente",
+  amount: "Monto",
+  dueDate: "Fecha de cobro",
+  bank: "Banco",
+  checkNumber: "Número de cheque",
+  drawer: "Quién gira",
+  accountLast4: "Cuenta (últimos 4)",
+  status: "Estado",
+  notes: "Nota",
+};
+
+function snapshotOf(c: GuaranteeCheck): CheckAuditSnapshot {
+  return {
+    quoteNumber: c.quoteNumber,
+    customerName: c.customerName,
+    amount: c.amount,
+    dueDate: c.dueDate,
+    bank: c.bank,
+    checkNumber: c.checkNumber,
+    drawer: c.drawer,
+    accountLast4: c.accountLast4,
+    status: c.status,
+    notes: c.notes,
+  };
+}
+
+function shown(v: unknown): string {
+  return v == null || v === "" ? "—" : String(v);
+}
+
+function diff(before: CheckAuditSnapshot, after: CheckAuditSnapshot): CheckAuditChange[] {
+  const out: CheckAuditChange[] = [];
+  for (const key of Object.keys(AUDIT_LABELS) as (keyof CheckAuditSnapshot)[]) {
+    if (shown(before[key]) !== shown(after[key])) {
+      out.push({ field: key, label: AUDIT_LABELS[key], from: shown(before[key]), to: shown(after[key]) });
+    }
+  }
+  return out;
+}
+
+function auditEntry(
+  action: CheckAuditAction,
+  check: GuaranteeCheck,
+  actor: CheckActor,
+  before: CheckAuditSnapshot | null,
+  after: CheckAuditSnapshot | null,
+  at: string
+): CheckAuditEntry {
+  return {
+    id: newId(),
+    checkId: check.id,
+    quoteId: check.quoteId,
+    quoteNumber: check.quoteNumber,
+    customerName: check.customerName,
+    action,
+    userId: actor.id,
+    userName: actor.name || null,
+    at,
+    before,
+    after,
+    changes: before && after ? diff(before, after) : [],
+    readByAi: action === "CREADO" ? check.readByAi : undefined,
+  };
+}
+
+/** Escribe el cambio del cheque y su registro de auditoría juntos: o se guardan los dos o ninguno. */
+async function commitWithAudit(
+  write: (batch: FirebaseFirestore.WriteBatch) => void,
+  entry: CheckAuditEntry
+) {
+  const db = getDb();
+  const batch = db.batch();
+  write(batch);
+  // Sin campos `undefined`, que Firestore no acepta.
+  const plain = JSON.parse(JSON.stringify(entry)) as CheckAuditEntry;
+  batch.set(db.collection(AUDIT_COLLECTION).doc(entry.id), plain);
+  await batch.commit();
+}
 
 /** Estados de factura en los que se pueden registrar cheques. */
 const OPEN_QUOTE: QuoteStatus[] = ["RESERVED", "CONFIRMED"];
@@ -123,7 +211,11 @@ export async function createCheck(
     createdAt: now,
     updatedAt: now,
   };
-  await getDb().collection(COLLECTION).doc(check.id).set(check);
+  const ref = getDb().collection(COLLECTION).doc(check.id);
+  await commitWithAudit(
+    (b) => b.set(ref, check),
+    auditEntry("CREADO", check, user, null, snapshotOf(check), now)
+  );
   return check;
 }
 
@@ -135,46 +227,84 @@ export async function getCheck(id: string): Promise<GuaranteeCheck | null> {
 /** Corrige los datos del cheque. La factura no cambia. */
 export async function updateCheck(
   id: string,
-  input: Omit<CheckInput, "quoteId" | "readByAi">
+  input: Omit<CheckInput, "quoteId" | "readByAi">,
+  actor: CheckActor
 ): Promise<void> {
   const existing = await getCheck(id);
   if (!existing) throw new Error("Cheque no encontrado");
   const bank = clean(input.bank);
   const checkNumber = clean(input.checkNumber);
   await assertNotDuplicate(checkNumber, bank, id);
-  await getDb()
-    .collection(COLLECTION)
-    .doc(id)
-    .update({
-      amount: round2(input.amount),
-      dueDate: input.dueDate,
-      bank,
-      checkNumber,
-      drawer: clean(input.drawer),
-      accountLast4: onlyLast4(input.accountLast4),
-      notes: clean(input.notes),
-      updatedAt: new Date().toISOString(),
-    });
-}
-
-export async function setCheckStatus(id: string, status: CheckStatus): Promise<void> {
-  const existing = await getCheck(id);
-  if (!existing) throw new Error("Cheque no encontrado");
   const now = new Date().toISOString();
-  await getDb()
-    .collection(COLLECTION)
-    .doc(id)
-    .update({
-      status,
-      statusAt: status === "PENDIENTE" ? null : now,
-      updatedAt: now,
-    });
+  const patch = {
+    amount: round2(input.amount),
+    dueDate: input.dueDate,
+    bank,
+    checkNumber,
+    drawer: clean(input.drawer),
+    accountLast4: onlyLast4(input.accountLast4),
+    notes: clean(input.notes),
+    updatedAt: now,
+  };
+  const updated: GuaranteeCheck = { ...existing, ...patch };
+  const entry = auditEntry("EDITADO", existing, actor, snapshotOf(existing), snapshotOf(updated), now);
+  if (entry.changes.length === 0) return;
+  const ref = getDb().collection(COLLECTION).doc(id);
+  await commitWithAudit((b) => b.update(ref, patch), entry);
 }
 
-export async function deleteCheck(id: string): Promise<void> {
+export async function setCheckStatus(
+  id: string,
+  status: CheckStatus,
+  actor: CheckActor
+): Promise<void> {
   const existing = await getCheck(id);
   if (!existing) throw new Error("Cheque no encontrado");
-  await getDb().collection(COLLECTION).doc(id).delete();
+  if (existing.status === status) return;
+  const now = new Date().toISOString();
+  const patch = {
+    status,
+    statusAt: status === "PENDIENTE" ? null : now,
+    updatedAt: now,
+  };
+  const ref = getDb().collection(COLLECTION).doc(id);
+  await commitWithAudit(
+    (b) => b.update(ref, patch),
+    auditEntry(
+      "ESTADO",
+      existing,
+      actor,
+      snapshotOf(existing),
+      snapshotOf({ ...existing, ...patch }),
+      now
+    )
+  );
+}
+
+export async function deleteCheck(id: string, actor: CheckActor): Promise<void> {
+  const existing = await getCheck(id);
+  if (!existing) throw new Error("Cheque no encontrado");
+  const ref = getDb().collection(COLLECTION).doc(id);
+  await commitWithAudit(
+    (b) => b.delete(ref),
+    auditEntry("BORRADO", existing, actor, snapshotOf(existing), null, new Date().toISOString())
+  );
+}
+
+/** Historial de cheques, más reciente primero. Fechas `YYYY-MM-DD` en hora RD. */
+export async function listCheckAudit(opts: {
+  from: string;
+  to: string;
+  limit?: number;
+}): Promise<CheckAuditEntry[]> {
+  const snap = await getDb()
+    .collection(AUDIT_COLLECTION)
+    .where("at", ">=", `${opts.from}T04:00:00.000Z`)
+    .where("at", "<", `${addDaysKey(opts.to, 1)}T04:00:00.000Z`)
+    .orderBy("at", "desc")
+    .limit(opts.limit ?? 500)
+    .get();
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as CheckAuditEntry);
 }
 
 async function withQuoteStatus(checks: GuaranteeCheck[]): Promise<GuaranteeCheck[]> {

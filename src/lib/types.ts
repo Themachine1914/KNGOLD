@@ -288,3 +288,48 @@ export type GuaranteeCheck = {
   /** Estado de la factura al momento de listar (no se guarda). */
   quoteStatus?: QuoteStatus;
 };
+
+export type CheckAuditAction = "CREADO" | "EDITADO" | "ESTADO" | "BORRADO";
+
+/** Datos del cheque tal como estaban en un momento, para el historial. */
+export type CheckAuditSnapshot = {
+  quoteNumber: number;
+  customerName: string;
+  amount: number;
+  dueDate: string;
+  bank: string | null;
+  checkNumber: string | null;
+  drawer: string | null;
+  accountLast4: string | null;
+  status: CheckStatus;
+  notes: string | null;
+};
+
+export type CheckAuditChange = {
+  field: keyof CheckAuditSnapshot;
+  label: string;
+  from: string;
+  to: string;
+};
+
+/**
+ * Registro de auditoría de cheques (colección `check_audit`). No se edita ni
+ * se borra desde la app: si el cheque se borra, su historial queda.
+ */
+export type CheckAuditEntry = {
+  id: string;
+  checkId: string;
+  quoteId: string;
+  quoteNumber: number;
+  customerName: string;
+  action: CheckAuditAction;
+  userId: string;
+  userName: string | null;
+  at: string;
+  /** Datos antes del cambio (null al crear). */
+  before: CheckAuditSnapshot | null;
+  /** Datos después del cambio (null al borrar). */
+  after: CheckAuditSnapshot | null;
+  changes: CheckAuditChange[];
+  readByAi?: boolean;
+};

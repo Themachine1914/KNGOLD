@@ -273,9 +273,14 @@ export default async function CobrosPage({
             Lo que entra según la fecha de cada cheque de garantía.
           </p>
         </div>
-        <Link href="/cobros/guia" prefetch={false} className="shrink-0 pt-1 text-sm font-semibold text-gold-dark">
-          ¿Cómo se usa?
-        </Link>
+        <div className="flex shrink-0 flex-col items-end gap-1 pt-1 text-sm font-semibold text-gold-dark">
+          <Link href="/cobros/guia" prefetch={false}>
+            ¿Cómo se usa?
+          </Link>
+          <Link href="/cobros/historial" prefetch={false}>
+            Historial
+          </Link>
+        </div>
       </header>
 
       <Link

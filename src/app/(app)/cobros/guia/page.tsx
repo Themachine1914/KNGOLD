@@ -137,6 +137,30 @@ export default async function CobrosGuidePage() {
           </ol>
         </Card>
 
+        <Card>
+          <p className="mb-3 font-semibold text-ink">Historial: quién hizo qué</p>
+          <ol className="space-y-4">
+            <Paso n={1} titulo="Abre el historial">
+              <p>
+                En <b>Cobros</b>, arriba a la derecha, toca <b>Historial</b>. Solo lo ven el dueño
+                y el administrador.
+              </p>
+            </Paso>
+            <Paso n={2} titulo="Elige las fechas">
+              <p>
+                Sale cada cheque registrado, corregido, marcado cobrado o devuelto, y borrado, con
+                quién lo hizo y a qué hora.
+              </p>
+            </Paso>
+            <Paso n={3} titulo="Revisa los cambios">
+              <p>
+                Si se corrigió un dato, ves cómo estaba y cómo quedó. Si se borró un cheque, ves
+                todos los datos que tenía. El historial no se puede editar ni borrar.
+              </p>
+            </Paso>
+          </ol>
+        </Card>
+
         <Card className="text-sm text-muted">
           <p className="font-semibold text-ink">Datos del cheque</p>
           <p className="mt-1">

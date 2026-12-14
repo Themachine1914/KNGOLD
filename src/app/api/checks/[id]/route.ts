@@ -26,7 +26,7 @@ export async function POST(
   }
 
   try {
-    await updateCheck(id, parsed.data);
+    await updateCheck(id, parsed.data, { id: session.user.id, name: session.user.name });
     return NextResponse.json({ ok: true });
   } catch (e) {
     const { message, status } = publicErrorMessage(e);

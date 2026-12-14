@@ -19,7 +19,7 @@ export async function POST(
 
   const { id } = await params;
   try {
-    await deleteCheck(id);
+    await deleteCheck(id, { id: session.user.id, name: session.user.name });
     return NextResponse.json({ ok: true });
   } catch (e) {
     const { message, status } = publicErrorMessage(e);
