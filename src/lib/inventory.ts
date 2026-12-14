@@ -1812,3 +1812,210 @@ export async function countReservedQuotes(sellerId?: string): Promise<number> {
   const agg = await query.count().get();
   return agg.data().count;
 }
+
+export type WarehouseValueLine = {
+  id: string;
+  sku: string;
+  name: string;
+  imageUrl?: string | null;
+  qty: number;
+  unitPrice: number;
+  amount: number;
+};
+
+export type TransitValueLine = {
+  sku: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  amount: number;
+};
+
+export type TransitValueOrder = {
+  quoteId: string;
+  number: number;
+  customerName: string;
+  lines: TransitValueLine[];
+  units: number;
+  amount: number;
+};
+
+export type InvoicedSaleRow = {
+  quoteId: string;
+  number: number;
+  customerName: string;
+  at: string;
+  /** Positivo si se facturó, negativo si se anuló en el periodo. */
+  amount: number;
+  kind: "facturada" | "anulada";
+};
+
+/**
+ * Valor del físico a precio de venta. Solo lectura: cantidad en almacén × precio
+ * de venta del catálogo. Lo apartado en tránsito no entra aquí.
+ */
+export async function getWarehouseSaleValue(): Promise<{
+  total: number;
+  units: number;
+  lines: WarehouseValueLine[];
+}> {
+  const products = await getProductsWithAvailability();
+  const lines: WarehouseValueLine[] = [];
+  let total = 0;
+  let units = 0;
+  for (const p of products) {
+    const qty = Math.max(0, Math.floor(Number(p.stockOnHand || 0)));
+    if (qty <= 0) continue;
+    const unitPrice = round2(Number(p.netPrice || 0));
+    const amount = round2(qty * unitPrice);
+    units += qty;
+    total = round2(total + amount);
+    lines.push({
+      id: p.id,
+      sku: p.sku,
+      name: p.name,
+      imageUrl: p.imageUrl,
+      qty,
+      unitPrice,
+      amount,
+    });
+  }
+  lines.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, "es"));
+  return { total, units, lines };
+}
+
+/**
+ * Pedidos reservados que apartan mercancía en camino, al precio de venta del
+ * pedido (el completo, no lo cobrado). Solo lectura.
+ */
+export async function getTransitReservationValue(): Promise<{
+  total: number;
+  units: number;
+  orders: TransitValueOrder[];
+}> {
+  const snap = await getDb().collection("quotes").where("status", "==", "RESERVED").get();
+  const quotes = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Quote);
+  const withTransit = quotes.filter((q) =>
+    (q.lines || []).some((line) => transitPortion(line) > 0)
+  );
+
+  const [customers, products] = await Promise.all([
+    getDocsByIds<Customer>("customers", withTransit.map((q) => q.customerId)),
+    getDocsByIds<Product>(
+      "products",
+      withTransit.flatMap((q) => (q.lines || []).map((line) => line.productId))
+    ),
+  ]);
+
+  const orders: TransitValueOrder[] = [];
+  let total = 0;
+  let units = 0;
+  for (const quote of withTransit) {
+    const lines: TransitValueLine[] = [];
+    let amount = 0;
+    let orderUnits = 0;
+    for (const line of quote.lines || []) {
+      const qty = transitPortion(line);
+      if (qty <= 0) continue;
+      const unitPrice = round2(Number(line.unitPrice || 0));
+      const lineAmount = round2(qty * unitPrice);
+      const product = products.get(line.productId);
+      orderUnits += qty;
+      amount = round2(amount + lineAmount);
+      lines.push({
+        sku: product?.sku || "",
+        name: product?.name || "Producto",
+        qty,
+        unitPrice,
+        amount: lineAmount,
+      });
+    }
+    if (orderUnits <= 0) continue;
+    units += orderUnits;
+    total = round2(total + amount);
+    orders.push({
+      quoteId: quote.id,
+      number: Number(quote.number || 0),
+      customerName: customers.get(quote.customerId)?.name || "Cliente",
+      lines,
+      units: orderUnits,
+      amount,
+    });
+  }
+  orders.sort((a, b) => b.amount - a.amount || b.number - a.number);
+  return { total, units, orders };
+}
+
+/**
+ * Ventas facturadas en un rango de tiempo, al total del pedido (precio de venta).
+ * Una confirmación suma el pedido una sola vez; una anulación lo resta.
+ * Misma regla que el dinero facturado del tablero diario. Solo lectura.
+ */
+export async function getInvoicedSales(
+  startIso: string,
+  endIso: string
+): Promise<{ total: number; rows: InvoicedSaleRow[] }> {
+  const snap = await getDb()
+    .collection("movements")
+    .where("createdAt", ">=", startIso)
+    .where("createdAt", "<", endIso)
+    .orderBy("createdAt", "desc")
+    .get();
+
+  const confirmedAt = new Map<string, string>();
+  const annulledAt = new Map<string, string>();
+  for (const doc of snap.docs) {
+    const data = doc.data() as InventoryMovement;
+    if (!data.quoteId) continue;
+    if (data.type === "CONFIRMACION_VENTA") {
+      const prev = confirmedAt.get(data.quoteId);
+      if (!prev || data.createdAt > prev) confirmedAt.set(data.quoteId, data.createdAt);
+    } else if (data.type === "ANULACION_VENTA") {
+      const prev = annulledAt.get(data.quoteId);
+      if (!prev || data.createdAt > prev) annulledAt.set(data.quoteId, data.createdAt);
+    }
+  }
+
+  const quoteIds = new Set([...confirmedAt.keys(), ...annulledAt.keys()]);
+  const quotes = await getDocsByIds<Quote>("quotes", quoteIds);
+  const customers = await getDocsByIds<Customer>(
+    "customers",
+    [...quotes.values()].map((q) => q.customerId)
+  );
+
+  const rows: InvoicedSaleRow[] = [];
+  let total = 0;
+  for (const quoteId of quoteIds) {
+    const quote = quotes.get(quoteId);
+    if (!quote) continue;
+    const amount = round2(Number(quote.total || 0));
+    const customerName = customers.get(quote.customerId)?.name || "Cliente";
+    const number = Number(quote.number || 0);
+    const confirmed = confirmedAt.get(quoteId);
+    const annulled = annulledAt.get(quoteId);
+    if (confirmed) {
+      rows.push({
+        quoteId,
+        number,
+        customerName,
+        at: confirmed,
+        amount,
+        kind: "facturada",
+      });
+      total = round2(total + amount);
+    }
+    if (annulled) {
+      rows.push({
+        quoteId,
+        number,
+        customerName,
+        at: annulled,
+        amount: -amount,
+        kind: "anulada",
+      });
+      total = round2(total - amount);
+    }
+  }
+  rows.sort((a, b) => b.at.localeCompare(a.at));
+  return { total, rows };
+}

@@ -51,6 +51,24 @@ export default async function InventoryPage({
         action={isManager ? <NewProductForm typeSuggestions={allTypes} /> : undefined}
       />
 
+      {isManager ? (
+        <Link
+          href="/inventory/resumen"
+          prefetch={false}
+          className="mb-4 flex min-h-[72px] items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-4 text-white"
+        >
+          <div>
+            <p className="font-semibold">Resumen de inventario</p>
+            <p className="text-sm text-white/70">
+              Cuánto hay en dinero: almacén, tránsito y ventas.
+            </p>
+          </div>
+          <span className="text-2xl" aria-hidden>
+            →
+          </span>
+        </Link>
+      ) : null}
+
       <form className="mb-3 flex gap-2">
         <input
           name="q"
