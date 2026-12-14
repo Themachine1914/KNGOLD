@@ -120,11 +120,35 @@ function uncertainFields(raw: Record<string, unknown>): CheckField[] {
   return [...out];
 }
 
-function parseJson(text: string): Record<string, unknown> {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("La IA no devolvió datos.");
-  return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+/**
+ * Saca el JSON de la respuesta. El modelo a veces lo envuelve en ```json … ```
+ * o, si se queda sin espacio, lo deja cortado. En ese caso se rescatan los
+ * campos que sí llegaron completos, para no perder la lectura entera.
+ */
+export function parseJson(text: string): Record<string, unknown> {
+  const clean = text.replace(/```(?:json)?/gi, "").trim();
+  const start = clean.indexOf("{");
+  if (start < 0) throw new Error("La IA no devolvió datos.");
+  const end = clean.lastIndexOf("}");
+  if (end > start) {
+    try {
+      return JSON.parse(clean.slice(start, end + 1)) as Record<string, unknown>;
+    } catch {
+      // sigue abajo con el rescate campo por campo
+    }
+  }
+  const out: Record<string, unknown> = {};
+  const pair =
+    /"([A-Za-z0-9_]+)"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|true|false|null|\[[^\]]*\])/g;
+  for (const m of clean.slice(start).matchAll(pair)) {
+    try {
+      out[m[1]] = JSON.parse(m[2]);
+    } catch {
+      // un valor dañado se ignora y ese dato queda para confirmar
+    }
+  }
+  if (Object.keys(out).length === 0) throw new Error("La IA no devolvió datos.");
+  return out;
 }
 
 export function gatewayToken(oidcHeader: string | null): string | null {
@@ -152,7 +176,10 @@ export async function readCheckImage(input: {
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 600,
+        // Gemini piensa antes de responder y ese pensamiento cuenta dentro de
+        // max_tokens. Con 600 la respuesta llegaba cortada y sin datos.
+        max_tokens: 4000,
+        reasoning: { effort: "low", exclude: true },
         messages: [
           { role: "system", content: PROMPT },
           {
@@ -184,8 +211,9 @@ export async function readCheckImage(input: {
   }
 
   const data = (await res.json()) as {
-    choices?: { message?: { content?: unknown } }[];
+    choices?: { message?: { content?: unknown }; finish_reason?: string }[];
   };
+  const finish = data.choices?.[0]?.finish_reason;
   const content = data.choices?.[0]?.message?.content;
   const text =
     typeof content === "string"
@@ -198,7 +226,7 @@ export async function readCheckImage(input: {
   try {
     raw = parseJson(text);
   } catch {
-    console.error("[checks] respuesta sin JSON:", text.slice(0, 300));
+    console.error("[checks] respuesta sin JSON:", finish, text.slice(0, 300));
     throw new Error("No se pudo leer el cheque. Prueba otra foto o escribe los datos.");
   }
 

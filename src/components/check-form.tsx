@@ -162,6 +162,10 @@ export function CheckForm({
   const [readByAi, setReadByAi] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Aviso fijo cuando la IA no pudo leer la foto, para que no parezca que
+  // simplemente dejó todo en blanco. La foto comprimida se guarda para reintentar.
+  const [readError, setReadError] = useState("");
+  const lastPhotoRef = useRef<File | null>(null);
   const [saved, setSaved] = useState("");
 
   const [pickedQuote, setPickedQuote] = useState<string>(fixedQuoteId || "");
@@ -214,24 +218,32 @@ export function CheckForm({
     setReadByAi(false);
     setValues({ ...EMPTY });
     setError("");
+    setReadError("");
+    lastPhotoRef.current = null;
     setStep("foto");
   }
 
   async function onPhoto(file: File | null) {
     if (!file) return;
+    let compressed: File;
+    try {
+      compressed = await compressImageFile(file, { maxSide: 1800, quality: 0.85 });
+    } catch {
+      setError("No se pudo abrir la foto. Prueba otra.");
+      return;
+    }
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    setPhotoUrl(URL.createObjectURL(compressed));
+    lastPhotoRef.current = compressed;
+    await readPhoto(compressed);
+  }
+
+  async function readPhoto(compressed: File) {
     setError("");
+    setReadError("");
     setSaved("");
     setLoading(true);
     try {
-      let compressed: File;
-      try {
-        compressed = await compressImageFile(file, { maxSide: 1800, quality: 0.85 });
-      } catch {
-        setError("No se pudo abrir la foto. Prueba otra.");
-        return;
-      }
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
-      setPhotoUrl(URL.createObjectURL(compressed));
 
       const form = new FormData();
       form.set("photo", compressed);
@@ -244,7 +256,10 @@ export function CheckForm({
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.reading) {
         // Sin lectura igual se puede escribir a mano mirando la foto.
-        setError(data?.error || "No se pudo leer el cheque. Escribe los datos mirando la foto.");
+        setReadError(data?.error || "No se pudo leer el cheque.");
+        setReading(null);
+        setPending(new Set());
+        setReadByAi(false);
         setStep("revisar");
         return;
       }
@@ -267,7 +282,10 @@ export function CheckForm({
       setStep("revisar");
     } catch (e) {
       const msg = errorMessage(e);
-      if (msg) setError(msg);
+      if (msg) {
+        setReadError(msg);
+        setStep("revisar");
+      }
     } finally {
       setLoading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -460,6 +478,26 @@ export function CheckForm({
               <p className="mt-1 text-center text-[11px] text-muted">
                 {photoOpen ? "Toca para achicar" : "Toca la foto para ampliarla"} · no se guarda
               </p>
+            </div>
+          ) : null}
+
+          {readError ? (
+            <div className="space-y-2 rounded-xl bg-danger/10 px-3 py-2 text-sm text-ink">
+              <p>
+                <strong>No se pudo leer el cheque.</strong> {readError} Puedes intentarlo de
+                nuevo o escribir los datos mirando la foto.
+              </p>
+              {lastPhotoRef.current ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  loading={loading}
+                  onClick={() => lastPhotoRef.current && readPhoto(lastPhotoRef.current)}
+                >
+                  Leer de nuevo
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
