@@ -249,6 +249,29 @@ export async function setUserActive(
   return toManaged({ ...user, active });
 }
 
+/** Cambia solo la clave. No toca nombre, correo, rol, cupo ni actividad. */
+export async function setUserPassword(
+  userId: string,
+  password: string
+): Promise<ManagedUser> {
+  if (password.length < 6) {
+    throw new Error("La contraseña debe tener al menos 6 caracteres");
+  }
+  if (password.length > 72) {
+    throw new Error("La contraseña no puede pasar de 72 caracteres");
+  }
+
+  const ref = getDb().collection("users").doc(userId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new Error("Usuario no encontrado");
+  const user = { id: snap.id, ...snap.data() } as User;
+  await ref.set(
+    { passwordHash: await bcrypt.hash(password, 10), updatedAt: nowIso() },
+    { merge: true }
+  );
+  return toManaged(user);
+}
+
 export async function revokeSupportUser(userId: string): Promise<ManagedUser> {
   const ref = getDb().collection("users").doc(userId);
   const snap = await ref.get();

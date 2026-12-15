@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getSeatInfo, revokeSupportUser, setUserActive } from "@/lib/users";
+import {
+  getSeatInfo,
+  revokeSupportUser,
+  setUserActive,
+  setUserPassword,
+} from "@/lib/users";
 
 export async function PATCH(
   req: Request,
@@ -22,6 +27,14 @@ export async function PATCH(
       const user = await revokeSupportUser(id);
       const seats = await getSeatInfo();
       return NextResponse.json({ ok: true, user, seats });
+    }
+
+    if (typeof body.password === "string") {
+      if (typeof body.active === "boolean") {
+        return NextResponse.json({ error: "Acción no válida" }, { status: 400 });
+      }
+      const user = await setUserPassword(id, body.password);
+      return NextResponse.json({ ok: true, user });
     }
 
     if (typeof body.active !== "boolean") {

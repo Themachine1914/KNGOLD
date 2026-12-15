@@ -33,6 +33,8 @@ export function UsersAdminPanel({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"SELLER" | "ADMIN">("SELLER");
+  const [passwordUserId, setPasswordUserId] = useState<string | null>(null);
+  const [nextPassword, setNextPassword] = useState("");
 
   const [supportEmail, setSupportEmail] = useState("");
   const [supportPassword, setSupportPassword] = useState("");
@@ -131,6 +133,24 @@ export function UsersAdminPanel({
     if (data.seats) setSeats(data.seats);
     setOkMsg(active ? "Usuario reactivado." : "Usuario desactivado.");
     refresh();
+  }
+
+  async function savePassword(u: ManagedUser) {
+    setError("");
+    setOkMsg("");
+    const res = await fetch(`/api/users/${u.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: nextPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "No se pudo cambiar la clave");
+      return;
+    }
+    setNextPassword("");
+    setPasswordUserId(null);
+    setOkMsg(`Clave actualizada para ${u.name}.`);
   }
 
   async function revokeSupport(u: ManagedUser) {
@@ -380,6 +400,63 @@ export function UsersAdminPanel({
                       ) : null}
                     </div>
                   </div>
+                  {passwordUserId === u.id ? (
+                    <form
+                      className="mt-3 flex flex-col gap-2 sm:flex-row"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void savePassword(u);
+                      }}
+                    >
+                      <Input
+                        type="text"
+                        value={nextPassword}
+                        onChange={(e) => setNextPassword(e.target.value)}
+                        placeholder="Nueva clave (mínimo 6)"
+                        minLength={6}
+                        maxLength={72}
+                        required
+                        autoComplete="new-password"
+                        disabled={pending}
+                        aria-label={`Nueva clave de ${u.name}`}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="submit"
+                          className="min-h-11 px-3 py-2 text-xs"
+                          disabled={pending}
+                          loading={pending}
+                        >
+                          Guardar clave
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="min-h-11 px-3 py-2 text-xs"
+                          disabled={pending}
+                          onClick={() => {
+                            setPasswordUserId(null);
+                            setNextPassword("");
+                          }}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-2 text-xs font-semibold text-gold-dark"
+                      disabled={pending}
+                      onClick={() => {
+                        setPasswordUserId(u.id);
+                        setNextPassword("");
+                        setError("");
+                      }}
+                    >
+                      Cambiar clave
+                    </button>
+                  )}
                 </Card>
               );
             })}
