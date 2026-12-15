@@ -4,7 +4,7 @@ import { formatRD } from "@/lib/pricing";
 
 export type ChecksPdfRow = {
   customerName: string;
-  quoteNumber: number;
+  quoteNumber: number | null;
   bank: string | null;
   checkNumber: string | null;
   statusLabel: string;
@@ -204,7 +204,7 @@ export function ChecksProjectionDocument({ data }: { data: ChecksPdfData }) {
                     {r.customerName}
                     {"\n"}
                     <Text style={{ color: MUTED, fontSize: 8 }}>
-                      Factura #{r.quoteNumber}
+                      {r.quoteNumber ? `Factura #${r.quoteNumber}` : "Sin pedido"}
                       {r.annulled ? " · anulada, no suma" : ""}
                     </Text>
                   </Text>

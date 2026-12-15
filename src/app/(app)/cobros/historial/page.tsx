@@ -73,10 +73,18 @@ function Entry({ e }: { e: CheckAuditEntry }) {
         <span className="text-xs text-muted">{fmtDate(e.at, "dd/MM/yyyy h:mm a")}</span>
       </div>
       <p className="mt-2 text-sm text-ink">
-        <Link href={`/quotes/${e.quoteId}`} prefetch={false} className="font-semibold underline">
-          Factura #{e.quoteNumber}
-        </Link>{" "}
-        · {e.customerName}
+        {e.quoteId ? (
+          <>
+            <Link href={`/quotes/${e.quoteId}`} prefetch={false} className="font-semibold underline">
+              Factura #{e.quoteNumber}
+            </Link>{" "}
+            · {e.customerName}
+          </>
+        ) : (
+          <>
+            <span className="font-semibold">{e.customerName}</span> · sin pedido
+          </>
+        )}
       </p>
       <p className="text-sm text-muted">Por {e.userName || "Usuario"}</p>
 

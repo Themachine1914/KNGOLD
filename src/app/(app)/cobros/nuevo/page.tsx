@@ -22,7 +22,7 @@ export default async function NewCheckPage({
     <div>
       <PageHeader
         title="Agregar cheque"
-        subtitle="Elige la factura, toma la foto y revisa los datos antes de guardar."
+        subtitle="Toma la foto, revisa los datos y, si quieres, enlázalo a un pedido."
         action={
           <Link href="/cobros/guia" prefetch={false} className="shrink-0 pt-1 text-sm font-semibold text-gold-dark">
             Guía

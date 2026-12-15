@@ -70,7 +70,9 @@ export function CheckRow({
           drawer: check.drawer || "",
           accountLast4: check.accountLast4 || "",
           notes: check.notes || "",
+          customerName: check.customerName || "",
         }}
+        freeCustomer={!check.quoteId}
         onDone={() => setEditing(false)}
         onCancel={() => setEditing(false)}
       />
@@ -95,7 +97,9 @@ export function CheckRow({
       >
         <div className="min-w-0">
           <p className="truncate font-semibold text-ink">
-            {showInvoice ? `${check.customerName} · #${check.quoteNumber}` : `Cobro ${shortDate(check.dueDate)}`}
+            {showInvoice
+              ? `${check.customerName}${check.quoteNumber ? ` · #${check.quoteNumber}` : " · sin pedido"}`
+              : `Cobro ${shortDate(check.dueDate)}`}
           </p>
           <p className="truncate text-sm text-muted">
             {showDate && showInvoice ? `${shortDate(check.dueDate)} · ` : ""}
@@ -127,7 +131,7 @@ export function CheckRow({
               La factura de este cheque se anuló, por eso no cuenta en los totales.
             </p>
           ) : null}
-          {showInvoice ? (
+          {showInvoice && check.quoteId ? (
             <Link
               href={`/quotes/${check.quoteId}`}
               prefetch={false}

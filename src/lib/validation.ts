@@ -97,12 +97,20 @@ export const checkFieldsSchema = z.object({
     .transform((v) => (v ? v.replace(/\D/g, "") : undefined))
     .refine((v) => !v || v.length === 4, "De la cuenta van solo los últimos 4 dígitos."),
   notes: optionalText(300),
+  /** Cliente escrito a mano, para cheques sin pedido. */
+  customerName: optionalText(200),
 });
 
-export const checkCreateSchema = checkFieldsSchema.extend({
-  quoteId: z.string({ error: "Elige la factura." }).trim().min(1, "Elige la factura."),
-  readByAi: z.boolean().default(false),
-});
+/** El pedido es opcional; sin pedido hace falta saber de qué cliente es. */
+export const checkCreateSchema = checkFieldsSchema
+  .extend({
+    quoteId: optionalText(100),
+    readByAi: z.boolean().default(false),
+  })
+  .refine((v) => Boolean(v.quoteId || v.customerName || v.drawer), {
+    message: "Elige el pedido o escribe el cliente.",
+    path: ["customerName"],
+  });
 
 export const checkStatusSchema = z.object({
   status: z.enum(["PENDIENTE", "COBRADO", "DEVUELTO"], { error: "Estado inválido." }),

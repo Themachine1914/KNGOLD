@@ -52,6 +52,10 @@ export default async function CobrosGuidePage() {
                 <b>Agregar cheque</b>. También puedes entrar por <b>Cobros → Agregar cheque</b> y
                 buscar la factura por número o cliente.
               </p>
+              <p className="mt-1">
+                Enlazar el pedido es opcional. Si no lo eliges, escribe el nombre del cliente y el
+                cheque se guarda igual en la proyección.
+              </p>
             </Paso>
             <Paso n={2} titulo="Toma la foto del cheque">
               <p>

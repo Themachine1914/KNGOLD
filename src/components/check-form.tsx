@@ -25,6 +25,8 @@ export type CheckFormValues = {
   drawer: string;
   accountLast4: string;
   notes: string;
+  /** Cliente escrito a mano, cuando el cheque va sin pedido. */
+  customerName: string;
 };
 
 const EMPTY: CheckFormValues = {
@@ -35,6 +37,7 @@ const EMPTY: CheckFormValues = {
   drawer: "",
   accountLast4: "",
   notes: "",
+  customerName: "",
 };
 
 const BANKS = [
@@ -136,6 +139,7 @@ export function CheckForm({
   quotes,
   checkId,
   initial,
+  freeCustomer = false,
   onDone,
   onCancel,
 }: {
@@ -146,6 +150,8 @@ export function CheckForm({
   /** Si viene, se corrige ese cheque en lugar de crear uno. */
   checkId?: string;
   initial?: Partial<CheckFormValues>;
+  /** Al corregir: el cheque no tiene pedido, así que el cliente se puede editar. */
+  freeCustomer?: boolean;
   onDone?: () => void;
   onCancel?: () => void;
 }) {
@@ -188,6 +194,8 @@ export function CheckForm({
     return list.slice(0, 8);
   }, [quotes, quoteFilter]);
   const selectedQuote = quotes?.find((q) => q.id === pickedQuote);
+  // Sin pedido, el cliente se escribe a mano.
+  const showCustomer = editing ? freeCustomer : !fixedQuoteId && !pickedQuote;
 
   function set<K extends keyof CheckFormValues>(key: K, value: string) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -303,8 +311,8 @@ export function CheckForm({
       setError("Escribe la fecha de cobro.");
       return;
     }
-    if (!editing && !pickedQuote) {
-      setError("Elige a qué factura pertenece el cheque.");
+    if (!editing && !pickedQuote && !values.customerName.trim() && !values.drawer.trim()) {
+      setError("Escribe el cliente, o elige el pedido si quieres enlazarlo.");
       return;
     }
     if (pending.size > 0) {
@@ -320,6 +328,7 @@ export function CheckForm({
       drawer: values.drawer,
       accountLast4: values.accountLast4,
       notes: values.notes,
+      customerName: showCustomer ? values.customerName : "",
     };
     setLoading(true);
     try {
@@ -329,7 +338,7 @@ export function CheckForm({
         onDone?.();
         return;
       }
-      await postJson("/api/checks", { ...body, quoteId: pickedQuote, readByAi });
+      await postJson("/api/checks", { ...body, quoteId: pickedQuote || undefined, readByAi });
       setSaved(`Cheque de ${formatRD(amount)} guardado para el ${longDate(values.dueDate)}.`);
       resetForNext();
       router.refresh();
@@ -366,7 +375,7 @@ export function CheckForm({
 
       {!editing && quotes && !fixedQuoteId ? (
         <div>
-          <Label htmlFor="check-quote">Factura</Label>
+          <Label htmlFor="check-quote">Pedido (opcional)</Label>
           {selectedQuote ? (
             <div className="flex items-center justify-between gap-2 rounded-xl bg-background px-3 py-2">
               <div className="min-w-0">
@@ -393,6 +402,9 @@ export function CheckForm({
                 value={quoteFilter}
                 onChange={(e) => setQuoteFilter(e.target.value)}
               />
+              <p className="mt-1 text-xs text-muted">
+                Puedes guardar el cheque sin pedido; solo escribe el cliente más abajo.
+              </p>
               <ul className="mt-2 space-y-1">
                 {quoteMatches.map((q) => (
                   <li key={q.id}>
@@ -411,7 +423,7 @@ export function CheckForm({
                   </li>
                 ))}
                 {quoteMatches.length === 0 ? (
-                  <li className="text-sm text-muted">No hay facturas que coincidan.</li>
+                  <li className="text-sm text-muted">No hay pedidos que coincidan.</li>
                 ) : null}
               </ul>
             </>
@@ -594,6 +606,19 @@ export function CheckForm({
               onChange={(e) => set("drawer", e.target.value)}
             />
           </Field>
+
+          {showCustomer ? (
+            <div>
+              <Label htmlFor="check-customer">Cliente</Label>
+              <Input
+                id="check-customer"
+                value={values.customerName}
+                placeholder={values.drawer ? `Si lo dejas vacío: ${values.drawer}` : "Nombre del cliente"}
+                onChange={(e) => set("customerName", e.target.value)}
+              />
+              <p className="mt-1 text-xs text-muted">Este cheque va sin pedido.</p>
+            </div>
+          ) : null}
 
           <Field
             id="check-last4"

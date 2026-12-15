@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { auth } from "@/lib/auth";
 import { canManageChecks } from "@/lib/roles";
-import { countsInProjection, listChecksInRange, sumChecks } from "@/lib/checks";
+import { countsInProjection, customerKey, listChecksInRange, sumChecks } from "@/lib/checks";
 import { ESTADO_TO_STATUS, estadoLabel, rangeOf, resolveView, type Estado } from "@/lib/checks-view";
 import { addDaysKey, formatDayLong } from "@/lib/dates";
 import { checkStatusLabel } from "@/lib/labels";
@@ -63,7 +63,7 @@ export async function GET(req: Request) {
     filterLabel: estadoLabel(view.estado) || null,
     total: round2(counted.reduce((s, c) => s + c.amount, 0)),
     count: shown.length,
-    customers: new Set(counted.map((c) => c.customerId)).size,
+    customers: new Set(counted.map(customerKey)).size,
     pending: totals.pending,
     collected: totals.collected,
     bounced: totals.bounced,

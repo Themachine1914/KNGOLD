@@ -263,9 +263,11 @@ export type CheckStatus = "PENDIENTE" | "COBRADO" | "DEVUELTO";
  */
 export type GuaranteeCheck = {
   id: string;
-  quoteId: string;
-  quoteNumber: number;
-  customerId: string;
+  /** Pedido al que pertenece. Es opcional: un cheque puede guardarse sin pedido. */
+  quoteId: string | null;
+  quoteNumber: number | null;
+  /** Cliente del pedido; null si el cheque se guardó sin pedido. */
+  customerId: string | null;
   /** Copia del nombre del cliente al registrar, para listar sin otra lectura. */
   customerName: string;
   amount: number;
@@ -293,7 +295,7 @@ export type CheckAuditAction = "CREADO" | "EDITADO" | "ESTADO" | "BORRADO";
 
 /** Datos del cheque tal como estaban en un momento, para el historial. */
 export type CheckAuditSnapshot = {
-  quoteNumber: number;
+  quoteNumber: number | null;
   customerName: string;
   amount: number;
   dueDate: string;
@@ -319,8 +321,8 @@ export type CheckAuditChange = {
 export type CheckAuditEntry = {
   id: string;
   checkId: string;
-  quoteId: string;
-  quoteNumber: number;
+  quoteId: string | null;
+  quoteNumber: number | null;
   customerName: string;
   action: CheckAuditAction;
   userId: string;

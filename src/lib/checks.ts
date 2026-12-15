@@ -111,7 +111,8 @@ async function commitWithAudit(
 const OPEN_QUOTE: QuoteStatus[] = ["RESERVED", "CONFIRMED"];
 
 export type CheckInput = {
-  quoteId: string;
+  quoteId?: string;
+  customerName?: string;
   amount: number;
   dueDate: string;
   bank?: string;
@@ -171,7 +172,9 @@ async function assertNotDuplicate(
     if (normalizeNumber(other.checkNumber) !== wanted) continue;
     if (bank && other.bank && normalizeBank(bank) !== normalizeBank(other.bank)) continue;
     throw new Error(
-      `Ese cheque ya está registrado en la factura #${other.quoteNumber} (${other.customerName}).`
+      other.quoteNumber
+        ? `Ese cheque ya está registrado en la factura #${other.quoteNumber} (${other.customerName}).`
+        : `Ese cheque ya está registrado para ${other.customerName}.`
     );
   }
 }
@@ -180,9 +183,24 @@ export async function createCheck(
   input: CheckInput,
   user: { id: string; name?: string | null }
 ): Promise<GuaranteeCheck> {
-  const { quote, customer } = await loadQuoteForCheck(input.quoteId);
-  if (!OPEN_QUOTE.includes(quote.status)) {
-    throw new Error("Solo se registran cheques de pedidos reservados o facturados.");
+  // El pedido es opcional. Si viene, el cliente sale del pedido; si no, del
+  // nombre escrito (o de quien gira el cheque).
+  let link: Pick<GuaranteeCheck, "quoteId" | "quoteNumber" | "customerId" | "customerName">;
+  if (input.quoteId) {
+    const { quote, customer } = await loadQuoteForCheck(input.quoteId);
+    if (!OPEN_QUOTE.includes(quote.status)) {
+      throw new Error("Solo se registran cheques de pedidos reservados o facturados.");
+    }
+    link = {
+      quoteId: quote.id,
+      quoteNumber: Number(quote.number || 0),
+      customerId: quote.customerId,
+      customerName: customer?.name || "Cliente",
+    };
+  } else {
+    const name = clean(input.customerName) || clean(input.drawer);
+    if (!name) throw new Error("Elige el pedido o escribe el cliente.");
+    link = { quoteId: null, quoteNumber: null, customerId: null, customerName: name };
   }
 
   const bank = clean(input.bank);
@@ -192,10 +210,7 @@ export async function createCheck(
   const now = new Date().toISOString();
   const check: GuaranteeCheck = {
     id: newId(),
-    quoteId: quote.id,
-    quoteNumber: Number(quote.number || 0),
-    customerId: quote.customerId,
-    customerName: customer?.name || "Cliente",
+    ...link,
     amount: round2(input.amount),
     dueDate: input.dueDate,
     bank,
@@ -224,7 +239,7 @@ export async function getCheck(id: string): Promise<GuaranteeCheck | null> {
   return doc.exists ? ({ id: doc.id, ...doc.data() } as GuaranteeCheck) : null;
 }
 
-/** Corrige los datos del cheque. La factura no cambia. */
+/** Corrige los datos del cheque. El pedido no cambia; sin pedido se puede corregir el cliente. */
 export async function updateCheck(
   id: string,
   input: Omit<CheckInput, "quoteId" | "readByAi">,
@@ -244,6 +259,10 @@ export async function updateCheck(
     drawer: clean(input.drawer),
     accountLast4: onlyLast4(input.accountLast4),
     notes: clean(input.notes),
+    // Sin pedido, el cliente es el nombre escrito y se puede corregir.
+    ...(!existing.quoteId && clean(input.customerName)
+      ? { customerName: clean(input.customerName) as string }
+      : {}),
     updatedAt: now,
   };
   const updated: GuaranteeCheck = { ...existing, ...patch };
@@ -312,8 +331,13 @@ async function withQuoteStatus(checks: GuaranteeCheck[]): Promise<GuaranteeCheck
     "quotes",
     checks.map((c) => c.quoteId)
   );
-  for (const c of checks) c.quoteStatus = quotes.get(c.quoteId)?.status;
+  for (const c of checks) c.quoteStatus = c.quoteId ? quotes.get(c.quoteId)?.status : undefined;
   return checks;
+}
+
+/** Para contar clientes: el del pedido, o el nombre escrito si no hay pedido. */
+export function customerKey(check: GuaranteeCheck): string {
+  return check.customerId || `nombre:${check.customerName.trim().toLowerCase()}`;
 }
 
 /** ¿Cuenta este cheque en los totales? No si su factura se anuló. */

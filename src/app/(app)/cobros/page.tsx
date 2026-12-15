@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { canManageChecks } from "@/lib/roles";
 import {
   countsInProjection,
+  customerKey,
   listChecksInRange,
   listOverdueChecks,
   sumChecks,
@@ -111,7 +112,7 @@ export default async function CobrosPage({
   const shownTotal = round2(
     shown.filter(countsInProjection).reduce((s, c) => s + c.amount, 0)
   );
-  const customers = new Set(shown.filter(countsInProjection).map((c) => c.customerId)).size;
+  const customers = new Set(shown.filter(countsInProjection).map(customerKey)).size;
   const overdueTotal = round2(overdue.reduce((s, c) => s + c.amount, 0));
 
   const byDay = new Map<string, GuaranteeCheck[]>();
