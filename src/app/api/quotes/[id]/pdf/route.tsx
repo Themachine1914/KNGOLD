@@ -40,6 +40,7 @@ export async function GET(
       address: quote.customer?.address || null,
     },
     seller: { name: quote.seller?.name || "" },
+    notes: quote.notes?.trim() || null,
     lines: (quote.lines || []).map((line) => ({
       qty: line.qty,
       transitQty: line.transitQty || 0,
