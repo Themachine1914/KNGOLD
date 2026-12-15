@@ -22,6 +22,7 @@ type QuotePdfData = {
     address: string | null;
   };
   seller: { name: string };
+  notes?: string | null;
   lines: {
     qty: number;
     transitQty?: number;
@@ -33,7 +34,9 @@ type QuotePdfData = {
 
 const styles = StyleSheet.create({
   page: {
-    padding: 36,
+    paddingTop: 36,
+    paddingHorizontal: 36,
+    paddingBottom: 56,
     fontSize: 10,
     fontFamily: "Helvetica",
     color: "#151311",
@@ -79,6 +82,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "bold",
   },
+  notes: { marginTop: 18 },
+  notesLabel: { fontSize: 11, fontWeight: "bold", marginBottom: 4 },
   footer: { position: "absolute", bottom: 28, left: 36, right: 36, color: "#6b645b", fontSize: 8 },
 });
 
@@ -160,6 +165,13 @@ export function QuoteDocument({ quote }: { quote: QuotePdfData }) {
             <Text>{formatRD(quote.total)}</Text>
           </View>
         </View>
+
+        {quote.notes?.trim() ? (
+          <View style={styles.notes}>
+            <Text style={styles.notesLabel}>Observación</Text>
+            <Text>{quote.notes.trim()}</Text>
+          </View>
+        ) : null}
 
         <Text style={styles.footer}>
           Documento interno de pedido KN GOLD. No constituye e-NCF ni comprobante fiscal

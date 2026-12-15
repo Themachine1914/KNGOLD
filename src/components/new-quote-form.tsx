@@ -491,7 +491,7 @@ export function NewQuoteForm({
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 maxLength={500}
-                placeholder="Nota interna (no sale en el PDF)…"
+                placeholder="Se imprime en el pedido…"
                 className="min-h-20 w-full resize-y rounded-xl border border-border bg-white px-3 py-2.5 text-sm outline-none ring-gold/30 focus:ring-2"
               />
             </div>
