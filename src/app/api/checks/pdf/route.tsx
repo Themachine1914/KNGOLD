@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { auth } from "@/lib/auth";
 import { canManageChecks } from "@/lib/roles";
-import { countsInProjection, customerKey, listChecksInRange, sumChecks } from "@/lib/checks";
+import { countsInProjection, customerKey, isCash, listChecksInRange, sumChecks } from "@/lib/checks";
 import { ESTADO_TO_STATUS, estadoLabel, rangeOf, resolveView, type Estado } from "@/lib/checks-view";
 import { addDaysKey, formatDayLong } from "@/lib/dates";
 import { checkStatusLabel } from "@/lib/labels";
@@ -47,8 +47,8 @@ export async function GET(req: Request) {
     day.rows.push({
       customerName: c.customerName,
       quoteNumber: c.quoteNumber,
-      bank: c.bank,
-      checkNumber: c.checkNumber,
+      bank: isCash(c) ? "Efectivo" : c.bank,
+      checkNumber: isCash(c) ? null : c.checkNumber,
       statusLabel: checkStatusLabel(c.status),
       amount: c.amount,
       annulled,

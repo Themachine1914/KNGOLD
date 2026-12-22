@@ -141,9 +141,9 @@ export default async function CobrosPage({
     <div>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Cobros por cheque</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Cobros</h1>
           <p className="mt-1 text-sm text-muted">
-            Lo que entra según la fecha de cada cheque de garantía.
+            Cheques de garantía y efectivo, ordenados por la fecha de cada cobro.
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1 pt-1 text-sm font-semibold text-gold-dark">
@@ -156,13 +156,22 @@ export default async function CobrosPage({
         </div>
       </header>
 
-      <Link
-        href="/cobros/nuevo"
-        prefetch={false}
-        className="mb-4 flex min-h-12 w-full items-center justify-center rounded-xl bg-gold px-4 text-sm font-semibold text-ink"
-      >
-        Agregar cheque
-      </Link>
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <Link
+          href="/cobros/nuevo"
+          prefetch={false}
+          className="flex min-h-12 items-center justify-center rounded-xl bg-gold px-4 text-sm font-semibold text-ink"
+        >
+          Agregar cheque
+        </Link>
+        <Link
+          href="/cobros/efectivo"
+          prefetch={false}
+          className="flex min-h-12 items-center justify-center rounded-xl bg-white px-4 text-sm font-semibold text-ink ring-1 ring-border"
+        >
+          Agregar efectivo
+        </Link>
+      </div>
 
       {overdue.length > 0 ? (
         <Card className="mb-4 border-warn/40 bg-warn/5">
@@ -176,7 +185,7 @@ export default async function CobrosPage({
           <ul className="mt-3 space-y-2">
             {overdue.slice(0, 10).map((c) => (
               <li key={`${c.id}-${c.updatedAt}`}>
-                <CheckRow check={c} showDate overdue />
+                <CheckRow check={c} showDate overdue today={view.today} />
               </li>
             ))}
           </ul>
@@ -279,8 +288,8 @@ export default async function CobrosPage({
         <p className="text-3xl font-semibold tabular-nums tracking-tight text-ink">{formatRD(shownTotal)}</p>
         <p className="mt-1 text-sm text-muted">
           {shown.length === 0
-            ? `No hay cheques ${estadoLabel || ""} en este periodo.`.replace("  ", " ")
-            : `${shown.length} cheque${shown.length === 1 ? "" : "s"}${estadoLabel ? ` ${estadoLabel}` : ""} · ${customers} cliente${customers === 1 ? "" : "s"}`}
+            ? `No hay cobros ${estadoLabel || ""} en este periodo.`.replace("  ", " ")
+            : `${shown.length} cobro${shown.length === 1 ? "" : "s"}${estadoLabel ? ` ${estadoLabel}` : ""} · ${customers} cliente${customers === 1 ? "" : "s"}`}
         </p>
 
         {byDay.size > 0 ? (
@@ -303,6 +312,7 @@ export default async function CobrosPage({
                       <li key={`${c.id}-${c.updatedAt}`}>
                         <CheckRow
                           check={c}
+                          today={view.today}
                           overdue={c.status === "PENDIENTE" && c.dueDate < view.today && countsInProjection(c)}
                         />
                       </li>

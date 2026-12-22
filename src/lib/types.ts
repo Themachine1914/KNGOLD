@@ -256,23 +256,28 @@ export type ImportOrder = {
 /** Estado de un cheque de garantía. */
 export type CheckStatus = "PENDIENTE" | "COBRADO" | "DEVUELTO";
 
+/** Forma del cobro. Los registros viejos no traen el campo: son cheques. */
+export type CollectionMethod = "CHEQUE" | "EFECTIVO";
+
 /**
- * Cheque que el cliente entrega como garantía de una factura.
+ * Cobro de una factura o de un cliente: cheque de garantía o efectivo.
  * De la cuenta bancaria solo se guardan los últimos 4 dígitos, y la foto
  * solo se usa para leer los datos: no se guarda.
  */
 export type GuaranteeCheck = {
   id: string;
-  /** Pedido al que pertenece. Es opcional: un cheque puede guardarse sin pedido. */
+  /** Pedido al que pertenece. Es opcional: un cobro puede guardarse sin pedido. */
   quoteId: string | null;
   quoteNumber: number | null;
-  /** Cliente del pedido; null si el cheque se guardó sin pedido. */
+  /** Cliente del pedido; null si el cobro se guardó sin pedido. */
   customerId: string | null;
   /** Copia del nombre del cliente al registrar, para listar sin otra lectura. */
   customerName: string;
   amount: number;
-  /** Fecha de cobro escrita en el cheque, `YYYY-MM-DD`. */
+  /** Fecha de cobro del cheque, o día en que se recibió el efectivo, `YYYY-MM-DD`. */
   dueDate: string;
+  /** Ausente en cheques registrados antes de existir el efectivo. */
+  method?: CollectionMethod | null;
   bank: string | null;
   checkNumber: string | null;
   /** Quien gira el cheque (titular de la cuenta). */
@@ -299,6 +304,7 @@ export type CheckAuditSnapshot = {
   customerName: string;
   amount: number;
   dueDate: string;
+  method?: CollectionMethod | null;
   bank: string | null;
   checkNumber: string | null;
   drawer: string | null;

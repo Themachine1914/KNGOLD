@@ -123,7 +123,7 @@ export default async function DashboardPage() {
           className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3"
         >
           <div className="min-w-0">
-            <p className="font-semibold text-ink">Cobros por cheque</p>
+            <p className="font-semibold text-ink">Cobros</p>
             <p className="text-sm text-muted">
               {collections.next7Count > 0
                 ? `Próximos 7 días: ${formatRD(collections.next7Total)} en ${collections.next7Count} cheque${collections.next7Count === 1 ? "" : "s"}`

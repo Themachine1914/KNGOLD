@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { canManageChecks } from "@/lib/roles";
 import { listCheckAudit } from "@/lib/checks";
 import { addDaysKey, fmtDate, todayKeyDO } from "@/lib/dates";
-import { checkStatusLabel } from "@/lib/labels";
+import { checkStatusLabel, collectionMethodLabel } from "@/lib/labels";
 import { formatRD } from "@/lib/pricing";
 import type {
   CheckAuditAction,
@@ -25,6 +25,7 @@ const ACTION: Record<CheckAuditAction, { label: string; tone: "gold" | "success"
 const FIELDS: { key: keyof CheckAuditSnapshot; label: string }[] = [
   { key: "amount", label: "Monto" },
   { key: "dueDate", label: "Fecha de cobro" },
+  { key: "method", label: "Forma de cobro" },
   { key: "bank", label: "Banco" },
   { key: "checkNumber", label: "Número de cheque" },
   { key: "drawer", label: "Quién gira" },
@@ -48,13 +49,19 @@ function pretty(field: keyof CheckAuditSnapshot, value: unknown): string {
   }
   if (field === "dueDate") return shortDay(String(value));
   if (field === "status") return checkStatusLabel(String(value));
+  if (field === "method") {
+    return collectionMethodLabel(value == null || value === "" || value === "—" ? null : String(value));
+  }
   return String(value);
 }
 
 function SnapshotList({ data }: { data: CheckAuditSnapshot }) {
   return (
     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-      {FIELDS.map((f) => (
+      {FIELDS.filter((f) => {
+        if (data.method !== "EFECTIVO") return true;
+        return f.key !== "bank" && f.key !== "checkNumber" && f.key !== "drawer" && f.key !== "accountLast4";
+      }).map((f) => (
         <div key={f.key} className="contents">
           <dt className="text-muted">{f.label}</dt>
           <dd className="text-ink">{pretty(f.key, data[f.key])}</dd>
@@ -139,9 +146,9 @@ export default async function HistorialCobrosPage({
     <div>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Historial de cheques</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Historial de cobros</h1>
           <p className="mt-1 text-sm text-muted">
-            Quién registró, corrigió, cambió de estado o borró cada cheque, y cuándo.
+            Quién registró, corrigió, cambió de estado o borró cada cheque o efectivo, y cuándo.
           </p>
         </div>
         <Link href="/cobros" prefetch={false} className="shrink-0 pt-1 text-sm font-semibold text-gold-dark">
@@ -174,7 +181,7 @@ export default async function HistorialCobrosPage({
       </form>
 
       {entries.length === 0 ? (
-        <EmptyState title="Sin movimientos" body="No hay cambios de cheques en esas fechas." />
+        <EmptyState title="Sin movimientos" body="No hay cambios de cobros en esas fechas." />
       ) : (
         <div className="space-y-3">
           {entries.map((e) => (
