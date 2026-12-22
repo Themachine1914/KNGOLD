@@ -15,7 +15,7 @@ import { QuoteActions } from "@/components/quote-actions";
 import { EditQuoteLines } from "@/components/edit-quote-lines";
 import { ShareQuotePdfButton } from "@/components/share-quote-pdf-button";
 import { ProductThumb } from "@/components/product-thumb";
-import { fmtDate } from "@/lib/dates";
+import { fmtDate, todayKeyDO } from "@/lib/dates";
 import { canManageChecks } from "@/lib/roles";
 import { listChecksForQuote } from "@/lib/checks";
 import { QuoteChecks } from "@/components/quote-checks";
@@ -205,6 +205,7 @@ export default async function QuoteDetailPage({
             quoteTotal={quote.total}
             checks={checks}
             canAdd={canEdit}
+            today={todayKeyDO()}
           />
         ) : null}
 

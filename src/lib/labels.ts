@@ -45,6 +45,12 @@ export function checkStatusLabel(status: CheckStatus | string | null | undefined
   return "—";
 }
 
+export function collectionMethodLabel(
+  method: string | null | undefined
+): string {
+  return method === "EFECTIVO" ? "Efectivo" : "Cheque";
+}
+
 export function checkStatusTone(
   status: CheckStatus | string | null | undefined
 ): "neutral" | "gold" | "success" | "danger" | "warn" {

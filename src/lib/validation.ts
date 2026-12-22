@@ -116,6 +116,36 @@ export const checkStatusSchema = z.object({
   status: z.enum(["PENDIENTE", "COBRADO", "DEVUELTO"], { error: "Estado inválido." }),
 });
 
+const cashDayKey = z
+  .string({ error: "Falta la fecha en que se recibió el efectivo." })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida.")
+  .refine(
+    (v) => new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v,
+    "Esa fecha no existe."
+  );
+
+/** Datos de un cobro en efectivo. El pedido es opcional. */
+export const cashFieldsSchema = z.object({
+  amount: z
+    .number({ error: "Falta el monto, o no es un número." })
+    .positive("El monto debe ser mayor que cero.")
+    .max(1_000_000_000, "Monto demasiado grande."),
+  dueDate: cashDayKey,
+  notes: optionalText(300),
+  /** Cliente escrito a mano, para efectivo sin pedido. */
+  customerName: optionalText(200),
+});
+
+/** Sin pedido hace falta el nombre del cliente. */
+export const cashCreateSchema = cashFieldsSchema
+  .extend({
+    quoteId: optionalText(100),
+  })
+  .refine((v) => Boolean(v.quoteId || v.customerName), {
+    message: "Escribe el cliente, o elige el pedido si quieres enlazarlo.",
+    path: ["customerName"],
+  });
+
 /** Primer mensaje de error legible, para devolverlo al cliente. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Datos inválidos.";

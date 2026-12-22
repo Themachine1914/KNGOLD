@@ -18,7 +18,7 @@ function Paso({ n, titulo, children }: { n: number; titulo: string; children: Re
   );
 }
 
-/** Guía corta para que el equipo de KN Gold use los cobros por cheque solo. */
+/** Guía corta para que el equipo de KN Gold use los cobros solo. */
 export default async function CobrosGuidePage() {
   const session = await auth();
   if (!canManageChecks(session!.user.role)) redirect("/dashboard");
@@ -35,10 +35,10 @@ export default async function CobrosGuidePage() {
       </Link>
 
       <header className="mb-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Guía de cobros por cheque</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Guía de cobros</h1>
         <p className="mt-1 text-sm text-muted">
-          Cada factura a crédito puede tener sus cheques de garantía. El sistema los ordena por la
-          fecha del cheque para que sepas cuánto vas a cobrar cada día.
+          Cada factura a crédito puede tener cheques de garantía o un cobro en efectivo, no las dos
+          cosas. El sistema los ordena por fecha para que sepas cuánto entra cada día.
         </p>
       </header>
 
@@ -97,6 +97,34 @@ export default async function CobrosGuidePage() {
         </Card>
 
         <Card>
+          <p className="mb-3 font-semibold text-ink">Registrar efectivo</p>
+          <ol className="space-y-4">
+            <Paso n={1} titulo="Entra por Cobros">
+              <p>
+                Toca <b>Agregar efectivo</b>. Lo habitual es anotarlo sin pedido: escribe el
+                cliente, el monto y el día en que lo recibiste.
+              </p>
+              <p className="mt-1">
+                Si quieres, puedes enlazar un pedido. Esa factura no puede tener cheques: el
+                efectivo y los cheques no se mezclan.
+              </p>
+            </Paso>
+            <Paso n={2} titulo="Pon la fecha real">
+              <p>
+                El efectivo suele llegar los lunes, pero la fecha no es fija. Se pone el día en
+                que se recibió. No se deja para una fecha futura.
+              </p>
+            </Paso>
+            <Paso n={3} titulo="Guarda">
+              <p>
+                Toca <b>Guardar efectivo</b>. Queda cobrado de una vez, porque el dinero ya está
+                en caja. Sale en la proyección de ese día, junto a los cheques.
+              </p>
+            </Paso>
+          </ol>
+        </Card>
+
+        <Card>
           <p className="mb-3 font-semibold text-ink">Ver cuánto vas a cobrar</p>
           <ol className="space-y-4">
             <Paso n={1} titulo="Elige el periodo">
@@ -107,7 +135,7 @@ export default async function CobrosGuidePage() {
             </Paso>
             <Paso n={2} titulo="Mira el total y el detalle por día">
               <p>
-                Arriba sale el total del periodo. Abajo, cada día con su subtotal y los cheques de
+                Arriba sale el total del periodo. Abajo, cada día con su subtotal y los cobros de
                 ese día.
               </p>
             </Paso>
@@ -152,7 +180,7 @@ export default async function CobrosGuidePage() {
             </Paso>
             <Paso n={2} titulo="Elige las fechas">
               <p>
-                Sale cada cheque registrado, corregido, marcado cobrado o devuelto, y borrado, con
+                Sale cada cheque o efectivo registrado, corregido, marcado o borrado, con
                 quién lo hizo y a qué hora.
               </p>
             </Paso>
@@ -177,7 +205,7 @@ export default async function CobrosGuidePage() {
             <Paso n={2} titulo="Imprimir">
               <p>
                 Toca <b>Imprimir PDF</b>. Se abre la relación con el total, el resumen por estado y
-                cada cheque por fecha. Desde ahí la imprimes o la guardas.
+                cada cobro por fecha. Desde ahí la imprimes o la guardas.
               </p>
             </Paso>
             <Paso n={3} titulo="Compartir">

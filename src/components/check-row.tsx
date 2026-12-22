@@ -9,6 +9,7 @@ import { checkStatusLabel, checkStatusTone } from "@/lib/labels";
 import type { CheckStatus, GuaranteeCheck } from "@/lib/types";
 import { Badge } from "./ui";
 import { CheckForm } from "./check-form";
+import { CashForm } from "./cash-form";
 
 function shortDate(key: string): string {
   const [y, m, d] = key.split("-").map(Number);
@@ -17,19 +18,22 @@ function shortDate(key: string): string {
 }
 
 /**
- * Un cheque en una lista, con sus acciones: marcar cobrado o devuelto,
- * corregir datos o borrarlo si se registró por error.
+ * Un cobro en una lista: cheque o efectivo. El cheque se puede marcar
+ * cobrado o devuelto; el efectivo ya queda cobrado al registrarlo.
  */
 export function CheckRow({
   check,
   showInvoice = true,
   showDate = false,
   overdue = false,
+  today,
 }: {
   check: GuaranteeCheck;
   showInvoice?: boolean;
   showDate?: boolean;
   overdue?: boolean;
+  /** Hoy en RD. Hace falta para corregir un cobro en efectivo. */
+  today?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -38,6 +42,7 @@ export function CheckRow({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const annulled = check.quoteStatus === "CANCELLED" || check.quoteStatus === "EXPIRED";
+  const cash = check.method === "EFECTIVO";
 
   async function run(url: string, body?: unknown) {
     setError("");
@@ -59,6 +64,23 @@ export function CheckRow({
   }
 
   if (editing) {
+    if (cash) {
+      return (
+        <CashForm
+          cashId={check.id}
+          today={today || check.dueDate}
+          initial={{
+            amount: String(check.amount),
+            dueDate: check.dueDate,
+            notes: check.notes || "",
+            customerName: check.customerName || "",
+          }}
+          freeCustomer={!check.quoteId}
+          onDone={() => setEditing(false)}
+          onCancel={() => setEditing(false)}
+        />
+      );
+    }
     return (
       <CheckForm
         checkId={check.id}
@@ -79,13 +101,15 @@ export function CheckRow({
     );
   }
 
-  const details = [
-    check.bank,
-    check.checkNumber ? `Cheque ${check.checkNumber}` : null,
-    check.accountLast4 ? `Cta. …${check.accountLast4}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const details = cash
+    ? "Efectivo"
+    : [
+        check.bank,
+        check.checkNumber ? `Cheque ${check.checkNumber}` : null,
+        check.accountLast4 ? `Cta. …${check.accountLast4}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
   return (
     <div className={`rounded-xl px-3 py-3 ${overdue ? "bg-warn/10" : "bg-background"}`}>
@@ -103,7 +127,7 @@ export function CheckRow({
           </p>
           <p className="truncate text-sm text-muted">
             {showDate && showInvoice ? `${shortDate(check.dueDate)} · ` : ""}
-            {details || "Sin datos del banco"}
+            {details || (cash ? "Efectivo" : "Sin datos del banco")}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -128,7 +152,7 @@ export function CheckRow({
           ) : null}
           {annulled ? (
             <p className="text-danger">
-              La factura de este cheque se anuló, por eso no cuenta en los totales.
+              La factura de este cobro se anuló, por eso no cuenta en los totales.
             </p>
           ) : null}
           {showInvoice && check.quoteId ? (
@@ -142,7 +166,7 @@ export function CheckRow({
           ) : null}
 
           <div className="grid grid-cols-2 gap-2 pt-1">
-            {check.status !== "COBRADO" ? (
+            {!cash && check.status !== "COBRADO" ? (
               <button
                 type="button"
                 disabled={loading}
@@ -152,7 +176,7 @@ export function CheckRow({
                 Marcar cobrado
               </button>
             ) : null}
-            {check.status !== "DEVUELTO" ? (
+            {!cash && check.status !== "DEVUELTO" ? (
               <button
                 type="button"
                 disabled={loading}
@@ -162,7 +186,7 @@ export function CheckRow({
                 Marcar devuelto
               </button>
             ) : null}
-            {check.status !== "PENDIENTE" ? (
+            {!cash && check.status !== "PENDIENTE" ? (
               <button
                 type="button"
                 disabled={loading}
@@ -184,7 +208,7 @@ export function CheckRow({
 
           {confirmDelete ? (
             <div className="rounded-xl bg-danger/5 p-3">
-              <p className="font-semibold text-ink">¿Borrar este cheque?</p>
+              <p className="font-semibold text-ink">{cash ? "¿Borrar este efectivo?" : "¿Borrar este cheque?"}</p>
               <p className="text-muted">
                 Sale de la proyección. Úsalo solo si se registró por error.
               </p>
@@ -213,7 +237,7 @@ export function CheckRow({
               onClick={() => setConfirmDelete(true)}
               className="text-xs font-semibold text-muted"
             >
-              Borrar cheque
+              {cash ? "Borrar efectivo" : "Borrar cheque"}
             </button>
           )}
 

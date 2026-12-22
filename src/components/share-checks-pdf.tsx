@@ -105,7 +105,7 @@ export function ShareChecksPdf({
         </Button>
       </div>
       {empty ? (
-        <p className="mt-1 text-center text-xs text-muted">No hay cheques en este periodo; el PDF saldrá vacío.</p>
+        <p className="mt-1 text-center text-xs text-muted">No hay cobros en este periodo; el PDF saldrá vacío.</p>
       ) : null}
       {hint ? <p className="mt-1 text-center text-xs text-muted">{hint}</p> : null}
     </div>

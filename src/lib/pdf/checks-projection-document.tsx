@@ -158,15 +158,15 @@ export function ChecksProjectionDocument({ data }: { data: ChecksPdfData }) {
           </View>
           <View>
             <Text style={styles.title}>Relación de cobros</Text>
-            <Text style={styles.muted}>Cheques de garantía</Text>
+            <Text style={styles.muted}>Cheques y efectivo</Text>
             <Text style={styles.muted}>Documento interno</Text>
           </View>
         </View>
 
         <Text style={styles.period}>{capitalize(data.periodLabel)}</Text>
         <Text style={styles.muted}>
-          {data.filterLabel ? `Solo cheques ${data.filterLabel} · ` : ""}
-          {data.count} cheque{data.count === 1 ? "" : "s"} · {data.customers} cliente
+          {data.filterLabel ? `Solo cobros ${data.filterLabel} · ` : ""}
+          {data.count} cobro{data.count === 1 ? "" : "s"} · {data.customers} cliente
           {data.customers === 1 ? "" : "s"}
         </Text>
 
@@ -190,7 +190,7 @@ export function ChecksProjectionDocument({ data }: { data: ChecksPdfData }) {
         </View>
 
         {data.days.length === 0 ? (
-          <Text style={styles.empty}>No hay cheques en este periodo.</Text>
+          <Text style={styles.empty}>No hay cobros en este periodo.</Text>
         ) : (
           data.days.map((day) => (
             <View key={day.label} wrap={day.rows.length > 12}>

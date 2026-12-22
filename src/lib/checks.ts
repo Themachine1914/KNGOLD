@@ -7,6 +7,7 @@ import type {
   CheckAuditEntry,
   CheckAuditSnapshot,
   CheckStatus,
+  CollectionMethod,
   Customer,
   GuaranteeCheck,
   Quote,
@@ -14,11 +15,12 @@ import type {
 } from "./types";
 
 /**
- * Cheques de garantía de las facturas a crédito.
+ * Cobros de las facturas: cheques de garantía y efectivo.
  *
- * Cada cheque guarda una copia del número de factura y del cliente para que
+ * Cada cobro guarda una copia del número de factura y del cliente para que
  * la proyección se pueda listar con una sola consulta por fecha de cobro.
  * `dueDate` es `YYYY-MM-DD`, así los rangos se comparan como texto.
+ * Los documentos viejos no traen `method`: se tratan como cheque.
  */
 
 const COLLECTION = "checks";
@@ -31,6 +33,7 @@ const AUDIT_LABELS: Record<keyof CheckAuditSnapshot, string> = {
   customerName: "Cliente",
   amount: "Monto",
   dueDate: "Fecha de cobro",
+  method: "Forma de cobro",
   bank: "Banco",
   checkNumber: "Número de cheque",
   drawer: "Quién gira",
@@ -39,12 +42,22 @@ const AUDIT_LABELS: Record<keyof CheckAuditSnapshot, string> = {
   notes: "Nota",
 };
 
+/** Los cobros anteriores al efectivo no traen `method`. */
+export function isCash(c: Pick<GuaranteeCheck, "method">): boolean {
+  return c.method === "EFECTIVO";
+}
+
+export function collectionMethodOf(c: Pick<GuaranteeCheck, "method">): CollectionMethod {
+  return isCash(c) ? "EFECTIVO" : "CHEQUE";
+}
+
 function snapshotOf(c: GuaranteeCheck): CheckAuditSnapshot {
   return {
     quoteNumber: c.quoteNumber,
     customerName: c.customerName,
     amount: c.amount,
     dueDate: c.dueDate,
+    method: collectionMethodOf(c),
     bank: c.bank,
     checkNumber: c.checkNumber,
     drawer: c.drawer,
@@ -123,6 +136,14 @@ export type CheckInput = {
   readByAi?: boolean;
 };
 
+export type CashInput = {
+  quoteId?: string;
+  customerName?: string;
+  amount: number;
+  dueDate: string;
+  notes?: string;
+};
+
 function clean(value: string | undefined): string | null {
   const v = (value || "").trim();
   return v ? v : null;
@@ -152,6 +173,23 @@ async function loadQuoteForCheck(quoteId: string): Promise<{ quote: Quote; custo
   const quote = { id: doc.id, ...doc.data() } as Quote;
   const customers = await getDocsByIds<Customer>("customers", [quote.customerId]);
   return { quote, customer: customers.get(quote.customerId) };
+}
+
+/** Una factura se cobra en cheques o en efectivo, no en las dos formas. */
+async function assertQuoteAllows(quoteId: string, method: CollectionMethod) {
+  const existing = await listChecksForQuote(quoteId);
+  if (method === "CHEQUE" && existing.some(isCash)) {
+    throw new Error("Esta factura ya tiene un cobro en efectivo. No se mezclan efectivo y cheques.");
+  }
+  if (method === "EFECTIVO" && existing.some((c) => !isCash(c))) {
+    throw new Error("Esta factura ya tiene cheques. No se mezclan efectivo y cheques.");
+  }
+}
+
+function assertCashDate(dueDate: string) {
+  if (dueDate > todayKeyDO()) {
+    throw new Error("El efectivo se registra el día en que se recibió. No se deja para una fecha futura.");
+  }
 }
 
 /** Avisa si ese número de cheque del mismo banco ya está registrado. */
@@ -191,6 +229,7 @@ export async function createCheck(
     if (!OPEN_QUOTE.includes(quote.status)) {
       throw new Error("Solo se registran cheques de pedidos reservados o facturados.");
     }
+    await assertQuoteAllows(quote.id, "CHEQUE");
     link = {
       quoteId: quote.id,
       quoteNumber: Number(quote.number || 0),
@@ -213,6 +252,7 @@ export async function createCheck(
     ...link,
     amount: round2(input.amount),
     dueDate: input.dueDate,
+    method: "CHEQUE",
     bank,
     checkNumber,
     drawer: clean(input.drawer),
@@ -247,6 +287,7 @@ export async function updateCheck(
 ): Promise<void> {
   const existing = await getCheck(id);
   if (!existing) throw new Error("Cheque no encontrado");
+  if (isCash(existing)) throw new Error("Este cobro es en efectivo.");
   const bank = clean(input.bank);
   const checkNumber = clean(input.checkNumber);
   await assertNotDuplicate(checkNumber, bank, id);
@@ -279,6 +320,9 @@ export async function setCheckStatus(
 ): Promise<void> {
   const existing = await getCheck(id);
   if (!existing) throw new Error("Cheque no encontrado");
+  if (isCash(existing)) {
+    throw new Error("El efectivo ya queda cobrado al registrarlo.");
+  }
   if (existing.status === status) return;
   const now = new Date().toISOString();
   const patch = {
@@ -300,9 +344,89 @@ export async function setCheckStatus(
   );
 }
 
+export async function createCash(
+  input: CashInput,
+  user: { id: string; name?: string | null }
+): Promise<GuaranteeCheck> {
+  assertCashDate(input.dueDate);
+
+  let link: Pick<GuaranteeCheck, "quoteId" | "quoteNumber" | "customerId" | "customerName">;
+  if (input.quoteId) {
+    const { quote, customer } = await loadQuoteForCheck(input.quoteId);
+    if (!OPEN_QUOTE.includes(quote.status)) {
+      throw new Error("Solo se registra efectivo de pedidos reservados o facturados.");
+    }
+    await assertQuoteAllows(quote.id, "EFECTIVO");
+    link = {
+      quoteId: quote.id,
+      quoteNumber: Number(quote.number || 0),
+      customerId: quote.customerId,
+      customerName: customer?.name || "Cliente",
+    };
+  } else {
+    const name = clean(input.customerName);
+    if (!name) throw new Error("Escribe el cliente, o elige el pedido si quieres enlazarlo.");
+    link = { quoteId: null, quoteNumber: null, customerId: null, customerName: name };
+  }
+
+  const now = new Date().toISOString();
+  const cash: GuaranteeCheck = {
+    id: newId(),
+    ...link,
+    amount: round2(input.amount),
+    dueDate: input.dueDate,
+    method: "EFECTIVO",
+    bank: null,
+    checkNumber: null,
+    drawer: null,
+    accountLast4: null,
+    status: "COBRADO",
+    statusAt: now,
+    notes: clean(input.notes),
+    readByAi: false,
+    createdById: user.id,
+    createdByName: user.name || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const ref = getDb().collection(COLLECTION).doc(cash.id);
+  await commitWithAudit(
+    (b) => b.set(ref, cash),
+    auditEntry("CREADO", cash, user, null, snapshotOf(cash), now)
+  );
+  return cash;
+}
+
+/** Corrige un cobro en efectivo. El pedido no cambia; sin pedido se puede corregir el cliente. */
+export async function updateCash(
+  id: string,
+  input: Omit<CashInput, "quoteId">,
+  actor: CheckActor
+): Promise<void> {
+  const existing = await getCheck(id);
+  if (!existing) throw new Error("Cobro no encontrado");
+  if (!isCash(existing)) throw new Error("Este cobro es un cheque.");
+  assertCashDate(input.dueDate);
+  const now = new Date().toISOString();
+  const patch = {
+    amount: round2(input.amount),
+    dueDate: input.dueDate,
+    notes: clean(input.notes),
+    ...(!existing.quoteId && clean(input.customerName)
+      ? { customerName: clean(input.customerName) as string }
+      : {}),
+    updatedAt: now,
+  };
+  const updated: GuaranteeCheck = { ...existing, ...patch };
+  const entry = auditEntry("EDITADO", existing, actor, snapshotOf(existing), snapshotOf(updated), now);
+  if (entry.changes.length === 0) return;
+  const ref = getDb().collection(COLLECTION).doc(id);
+  await commitWithAudit((b) => b.update(ref, patch), entry);
+}
+
 export async function deleteCheck(id: string, actor: CheckActor): Promise<void> {
   const existing = await getCheck(id);
-  if (!existing) throw new Error("Cheque no encontrado");
+  if (!existing) throw new Error("Cobro no encontrado");
   const ref = getDb().collection(COLLECTION).doc(id);
   await commitWithAudit(
     (b) => b.delete(ref),
@@ -382,7 +506,7 @@ export async function listOverdueChecks(today = todayKeyDO()): Promise<Guarantee
     .get();
   const checks = snap.docs
     .map((d) => ({ id: d.id, ...d.data() }) as GuaranteeCheck)
-    .filter((c) => c.dueDate < today);
+    .filter((c) => !isCash(c) && c.dueDate < today);
   await withQuoteStatus(checks);
   return checks.filter(countsInProjection).sort(byDueDate);
 }
